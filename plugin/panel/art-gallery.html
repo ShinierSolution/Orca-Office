@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:">
+  <title>Galeria de arte · Shinier Office</title>
+  <link rel="stylesheet" href="art-gallery.css">
+  <script src="vendor/habblaud.js" defer></script>
+  <script src="art-gallery.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Galeria de arte</h1>
+    <p>Habblaud e Shinier Office · pixel art ampliada 4×</p>
+    <nav aria-label="Seções da galeria">
+      <a href="#salas">Salas</a>
+      <a href="#moveis">Mobiliário</a>
+      <a href="#superficies">Superfícies</a>
+      <a href="#poses">Poses</a>
+    </nav>
+  </header>
+  <main>
+    <section id="salas"><h2>Uma sala em duas paletas</h2><div class="rooms"></div></section>
+    <section id="moveis"><h2>Mobiliário e assentos</h2><div class="grid"></div><h3>Enfeites sazonais</h3><div id="seasonal" class="grid"></div></section>
+    <section id="superficies">
+      <h2>Superfícies</h2>
+      <h3>Pisos</h3><div id="floors" class="grid"></div>
+      <h3>Paredes</h3><div id="walls" class="grid"></div>
+      <h3>Tapetes</h3><div id="rugs" class="grid"></div>
+    </section>
+    <section id="poses"><h2>Poses</h2><div class="grid"></div></section>
+  </main>
+  <footer>Arte de Habblaud, © 2026 Márcio Junior · Licença MIT</footer>
+</body>
+</html>

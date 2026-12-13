@@ -1,0 +1,78 @@
+{
+  "manifestVersion": 2,
+  "id": "shinier-office",
+  "name": "Shinier Office",
+  "version": "0.1.0",
+  "description": "Escritório visual para projetos, worktrees e agentes do Orca.",
+  "engines": {
+    "orca": ">=1.4.309"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "shinier-office",
+        "title": "Shinier Office",
+        "icon": "blocks",
+        "entry": "panel/index.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      },
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "agent.launch.before",
+        "onError": "pass"
+      },
+      {
+        "event": "agent.prompt.before",
+        "onError": "pass"
+      },
+      {
+        "event": "agent.tool.before",
+        "onError": "pass"
+      },
+      {
+        "event": "agent.tool.after",
+        "onError": "pass"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "shinier-office-status",
+        "text": "Shinier Office",
+        "icon": "blocks"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "_comentario": "Caminhos usados pelos scripts de desenvolvimento. Relativos à pasta deste arquivo; podem ser sobrescritos pela variável ORCA_OFFICE_REFS. O plugin em si não depende de nenhum caminho absoluto.",
+  "referencias": "../referencias",
+  "plugin": "plugin"
+}

@@ -1,0 +1,59 @@
+# ===== Dependências e artefatos =====
+node_modules/
+*.log
+.DS_Store
+tmp/
+.tmp/
+plugin/.orca/
+.orca/
+
+# ===== Referências clonadas (ficam em ../referencias, fora do repositório) =====
+refs/
+referencias/
+
+# ===== DADOS PESSOAIS DO AMBIENTE DE QUEM DESENVOLVE — nunca versionar =====
+# Capturas do painel real mostram nomes de projetos, worktrees e títulos de chats.
+# Só ficam versionadas as capturas de mock/galeria (dados fictícios).
+docs/screens/*
+!docs/screens/*-mock.png
+!docs/screens/*-zoom.png
+!docs/screens/*galeria.png
+# Diário de trabalho, diagnósticos e sondas: trazem ids de sessão, nomes de projetos e caminhos locais.
+docs/tasks/
+docs/diagnostico-*
+docs/probe-*
+*.progress
+*.done
+# Fotos do Chefe, avatares e qualquer imagem pessoal (o plugin guarda só o descritor no orca.storage do Orca)
+fotos/
+photos/
+chefe/
+avatars/
+local/
+personal/
+private/
+*.heic
+*.jpg
+*.jpeg
+*.webp
+# Configuração local (sobrescreve orca-office.config.json) e segredos
+orca-office.config.local.json
+*.local.json
+.env
+.env.*
+*.key
+*.pem
+# Estado exportado do Orca / do plugin (posições das salas, vínculo do Suporte, lista de projetos)
+storage/
+*.storage.json
+office-state*.json
+office.roomSlots*
+office.companyLayout*
+snapshot*.json
+probe*.json
+# Arquivos de agentes de quem desenvolve
+.claude/
+.codex/
+.gemini/
+CLAUDE.local.md
+AGENTS.local.md

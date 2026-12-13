@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shinier Office</title>
+  <link rel="stylesheet" href="office.css">
+  <script defer src="sprites.js"></script>
+  <script defer src="hat-schema.js"></script>
+  <script defer src="customize.js"></script>
+  <script defer src="agent-state.js"></script>
+  <script defer src="layout.js"></script>
+  <script defer src="agent-geometry.js"></script>
+  <script defer src="company-path.js"></script>
+  <script defer src="vendor/lucide-icons.js"></script>
+  <script defer src="lucide-mark.js"></script>
+  <script defer src="project-marks.js"></script>
+  <script defer src="apartments.js"></script>
+  <script defer src="focus-agent.js"></script>
+  <script defer src="support-menu.js"></script>
+  <script defer src="cabinet-layout.js"></script>
+  <script defer src="file-cabinets.js"></script>
+  <script defer src="wall-layout.js"></script>
+  <script defer src="vendor/habblaud.js"></script>
+  <script defer src="room-modules.js"></script>
+  <script defer src="room-mosaic.js"></script>
+  <script defer src="project-room.js"></script>
+  <script defer src="project-art.js"></script>
+  <script defer src="helper-geometry.js"></script>
+  <script defer src="owl-sprite.js"></script>
+  <script defer src="helpers-layer.js"></script>
+  <script defer src="office.js"></script>
+</head>
+<body>
+  <aside id="apartment-building" aria-label="Prédio de apartamentos">
+    <h2>Apartamentos</h2>
+    <div id="apartments"></div>
+  </aside>
+  <main>
+    <header>
+      <img class="mark" src="brand/logo-circulo.png" alt="">
+      <h1>Shinier Office</h1>
+      <span id="connection" role="status">Conectando…</span>
+    </header>
+    <div class="toolbar" aria-label="Controles do escritório">
+      <button type="button" id="center">Centralizar</button>
+      <button type="button" id="overview">Visão geral</button>
+      <button type="button" id="zoom-out" aria-label="Reduzir zoom">−</button>
+      <button type="button" id="zoom-in" aria-label="Aumentar zoom">+</button>
+      <button type="button" id="boss-settings">Chefe</button>
+      <button type="button" id="hat-settings">Chapéus</button>
+    </div>
+    <div id="viewport" tabindex="0" aria-label="Mapa do escritório. Use as setas para mover e mais ou menos para ajustar o zoom.">
+      <div id="world">
+        <div id="hallway"></div>
+        <div id="exit"><span>Saída</span></div>
+        <div id="rooms"></div>
+        <div id="monitor-screens" aria-hidden="true"></div>
+        <div id="actors"></div>
+        <div id="computers"></div>
+        <div id="owls"></div>
+      </div>
+    </div>
+    <div class="map-controls">
+      <canvas id="minimap" role="img" aria-label="Minimapa do escritório" width="150" height="76"></canvas>
+    </div>
+    <p id="queued" role="status" hidden></p>
+    <p id="empty" hidden>Nenhum projeto com terminais ou agentes.</p>
+    <p id="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+  </main>
+  <dialog id="boss-dialog">
+    <form method="dialog" id="boss-form">
+      <h2>Personalizar o Chefe</h2>
+      <p>Escolha até quatro fotos para a prévia local. Você também pode selecionar uma pasta.</p>
+      <div class="fields">
+        <label data-photo-input>Fotos <input type="file" id="photos" accept="image/*" multiple></label>
+        <label data-photo-input>Pasta <input type="file" id="photo-folder" webkitdirectory multiple></label>
+        <label id="chief-agent-field">Agente <select id="chief-agent"></select></label>
+      </div>
+      <p id="provider-notice"></p>
+      <div id="photo-preview"></div>
+      <p id="photo-status" role="status"></p>
+      <div class="toolbar">
+        <button type="submit" id="save-photos">Salvar prévia local</button>
+        <button type="button" id="delete-photos">Apagar fotos</button>
+        <button type="button" id="skip-boss">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="hat-dialog">
+    <form method="dialog" id="hat-form">
+      <h2>Chapéu de skill</h2>
+      <div class="fields">
+        <label>Skill <select id="hat-skill"></select></label>
+        <label id="hat-prompt-label" hidden>Prompt local <textarea id="hat-prompt" rows="5" readonly></textarea></label>
+        <label>Descritor JSON <input type="file" id="hat-file" accept=".json,application/json"></label>
+      </div>
+      <canvas id="hat-preview" width="16" height="16" aria-label="Prévia do chapéu"></canvas>
+      <p id="hat-status" role="status"></p>
+      <div class="toolbar">
+        <button type="submit" id="save-hat">Aprovar chapéu</button>
+        <button type="button" id="reject-hat">Rejeitar chapéu</button>
+        <button type="button" id="close-hat">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="support-dialog">
+    <h2>Suporte</h2>
+    <div class="support-actions">
+      <button type="button" id="support-chief">Refazer o Chefe</button>
+      <button type="button" id="support-change">Pedir mudança no plugin</button>
+      <button type="button" id="support-hat">Gerar chapéu</button>
+      <button type="button" id="support-link">Vincular a outro projeto…</button>
+    </div>
+    <form id="support-link-form" hidden>
+      <label>Projeto <select id="support-project"></select></label>
+      <button type="submit" id="support-save">Vincular</button>
+    </form>
+    <div id="support-draft" hidden>
+      <label>Rascunho local <textarea rows="4" placeholder="Descreva a mudança que você quer fazer"></textarea></label>
+      <button type="button" id="support-draft-save">Salvar rascunho</button>
+    </div>
+    <p id="support-status" role="status" aria-live="polite"></p>
+    <form method="dialog"><button>Fechar</button></form>
+  </dialog>
+  <dialog id="file-dialog" aria-labelledby="file-dialog-title">
+    <h2 id="file-dialog-title" tabindex="-1">Gavetas</h2>
+    <nav id="file-crumbs" aria-label="Caminho da pasta"></nav>
+    <div class="file-toolbar">
+      <button type="button" id="file-up">Voltar</button>
+      <label><input type="checkbox" id="file-hidden"> Mostrar ocultos</label>
+      <form method="dialog"><button>Fechar</button></form>
+    </div>
+    <p id="file-status" role="status" aria-live="polite"></p>
+    <ul id="file-items"></ul>
+  </dialog>
+<script id="hat-examples" type="application/json">
+{
+  "chef": {
+    "version": 1,
+    "shape": "overlay",
+    "pixels": [
+      "................",
+      "................",
+      "....wwwwwwww....",
+      "....wwwwwwww....",
+      "....wwwwwwww....",
+      "..wwwwwwwwwwww..",
+      ".wwwwwwwwwwwwww.",
+      ".wwwwwwwwwwwwww.",
+      ".wwwwwwwwwwwwww.",
+      ".wwwwwwwwwwwwww.",
+      ".wwwwwwwwwwwwww.",
+      "...pppppppppp...",
+      "...pppppppppp...",
+      "...pppppppppp...",
+      "................",
+      "................"
+    ]
+  },
+  "cartola": {
+    "version": 1,
+    "shape": "overlay",
+    "pixels": [
+      "................",
+      "....kkkkkkkk....",
+      "....kkkkkkkk....",
+      "....kkkkkkkk....",
+      "....kkkkkkkk....",
+      "....kkkkkkkk....",
+      "....kkkkkkkk....",
+      "....kkkkkkkk....",
+      "....kkkkkkkk....",
+      "....pppppppp....",
+      "....pppppppp....",
+      "....kkkkkkkk....",
+      ".kkkkkkkkkkkkkk.",
+      ".kkkkkkkkkkkkkk.",
+      "................",
+      "................"
+    ]
+  },
+  "capacete": {
+    "version": 1,
+    "shape": "overlay",
+    "pixels": [
+      "................",
+      "................",
+      "................",
+      "......wwww......",
+      "......wwww......",
+      "...yyywwwwyyy...",
+      "...yyywwwwyyy...",
+      "...yyywwwwyyy...",
+      "...yyywwwwyyy...",
+      "...yyywwwwyyy...",
+      "...yyyyyyyyyy...",
+      ".yyyyyyyyyyyyyy.",
+      ".yyyyyyyyyyyyyy.",
+      ".yyyyyyyyyyyyyy.",
+      "................",
+      "................"
+    ]
+  },
+  "oculos": {
+    "version": 1,
+    "shape": "overlay",
+    "pixels": [
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      ".kkkkkkkkkkkkkk.",
+      ".kkbkkkkkkbkkkk.",
+      "..kkkkk..kkkkk..",
+      "..kkkkk..kkkkk.."
+    ]
+  },
+  "coroa": {
+    "version": 1,
+    "shape": "overlay",
+    "pixels": [
+      "................",
+      "................",
+      "................",
+      "................",
+      ".......yy.......",
+      "..yy...yy...yy..",
+      "..yy...yy...yy..",
+      "..yy...yy...yy..",
+      "..yyyyyyyyyyyy..",
+      "..yyyyyyyyyyyy..",
+      "..yyyyyppyyyyy..",
+      "..yyyyyppyyyyy..",
+      "..yyyyyyyyyyyy..",
+      "..yyyyyyyyyyyy..",
+      "................",
+      "................"
+    ]
+  },
+  "bone": {
+    "version": 1,
+    "shape": "overlay",
+    "pixels": [
+      "................",
+      "................",
+      "................",
+      "................",
+      "................",
+      "...vvvvvvvvvv...",
+      "...vvvvvgvvvv...",
+      "...vvvvgggvvv...",
+      "...vvvvvgvvvv...",
+      "...vvvvvgvvvv...",
+      "...vvvvvvvvvvvvv",
+      "...vvvvvvvvvvvvv",
+      "...vvvvvvvvvvvvv",
+      "................",
+      "................",
+      "................"
+    ]
+  }
+}
+</script>
+</body>
+</html>

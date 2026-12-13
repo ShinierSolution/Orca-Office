@@ -1,0 +1,176 @@
+'use strict';
+
+const officeProjectArt = (() => {
+  const art = globalThis.habblaudArt;
+  const sampleTime = new Date(2026, 0, 1, 10, 10);
+  const shirts = officeProjectRoom.SWATCHES;
+
+  function swatch(agent) {
+    return shirts[art.hash32(agent.identity ?? agent.id) % shirts.length];
+  }
+
+  function sprite(ctx, item, x, y, stretch = 1) {
+    ctx.drawImage(item.canvas, Math.round(x - item.ax * stretch), Math.round(y - item.ay),
+      Math.round(item.canvas.width * stretch), item.canvas.height);
+  }
+
+  function chair(seat, agent) {
+    return art.furnitureSprites(seat.dir === 'down' ? 'office_chair_front' : 'office_chair', swatch(agent).chair);
+  }
+
+  function chairBack(ctx, front, x, feet, seat) {
+    // The seat and the raised back share the same centerline. The back covers the lower torso.
+    sprite(ctx, front, x, feet + seat.chairOffset - 3);
+  }
+
+  function frontDesk(desk) {
+    return desk.seat.dir === 'down' ? art.furnitureSprites('desk_back', 'shinier', 0, { seed: 0 }).base
+      : art.furnitureSprites('desk', 'shinier', 0, { seed: art.hash32(desk.id) }).base;
+  }
+
+  function deskFace(ctx, base, desk, y) {
+    const extra = Math.max(0, Math.round((desk.width - 32) / 2));
+    const left = Math.round(desk.x - 16);
+    for (const x of [left - extra, left + 31]) {
+      officeArt.rect(ctx, x, y - 16, extra + 1, 17, '#34465a');
+      officeArt.rect(ctx, x + 1, y - 15, extra, 11, '#FEDA9B');
+      officeArt.rect(ctx, x + 1, y - 13, extra, 1, '#fff0c9');
+      officeArt.rect(ctx, x + 1, y - 5, extra, 2, '#AE8E3E');
+      officeArt.rect(ctx, x + 1, y - 2, extra, 4, '#5782AD');
+    }
+    sprite(ctx, base, desk.x, y);
+  }
+
+  function monitor(desk) {
+    if (desk.seat.dir === 'down') return { left: desk.x - 6, top: desk.y - 23, width: 12, height: 6 };
+    const base = frontDesk(desk);
+    const region = base.rects.screen;
+    return {
+      left: Math.round(desk.x - base.ax) + region.x,
+      top: desk.y - base.ay + region.y,
+      width: region.w,
+      height: region.h,
+    };
+  }
+
+  function screen(ctx, width, height, mode, time, seed) {
+    if (mode !== 'sheet') {
+      art.drawScreen(ctx, { x: 0, y: 0, w: width, h: height }, mode, time, seed);
+      return;
+    }
+    officeArt.rect(ctx, 0, 0, width, height, '#d6ebdc');
+    officeArt.rect(ctx, 0, 0, width, 2, '#3f8a62');
+    for (let x = 3; x < width; x += 4) officeArt.rect(ctx, x, 2, 1, height - 2, '#79b694');
+    for (let y = 4; y < height; y += 3) officeArt.rect(ctx, 0, y, width, 1, '#79b694');
+    officeArt.rect(ctx, 0, Math.min(height - 1, 3), 3, 1, '#5782AD');
+  }
+
+  function wallItem(ctx, kind, box, seed) {
+    if (!box) return;
+    const { base } = art.furnitureSprites(kind, kind === 'poster' ? 'cat' : undefined, 0, { seed });
+    const x = box.x + Math.round((box.w - base.canvas.width) / 2);
+    const y = box.y + Math.round((box.h - base.canvas.height) / 2);
+    // Large accessories are clipped to their assigned wall rectangle to leave every doorway clear.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.x, box.y, box.w, box.h);
+    ctx.clip();
+    ctx.drawImage(base.canvas, x, y);
+    const face = base.rects?.face;
+    const board = base.rects?.board;
+    if (face) art.drawClock(ctx, { ...face, x: x + face.x, y: y + face.y }, sampleTime);
+    if (board) art.drawBoard(ctx, { ...board, x: x + board.x, y: y + board.y }, [
+      { status: 'pending' }, { status: 'in_progress' }, { status: 'completed' },
+    ], 0);
+    ctx.restore();
+  }
+
+  function room(scene) {
+    const { ctx, canvas: { width, height }, projectPlan } = scene;
+    ctx.imageSmoothingEnabled = false;
+    const { seed, elements } = projectPlan;
+    const theme = art.roomTheme(seed, 'shinier');
+    ctx.fillStyle = '#F5F2EE';
+    ctx.fillRect(0, 0, width, height);
+    art.drawFloor(ctx, 'marble', 0, 0, width, height, { seed });
+    art.drawWallFace(ctx, 0, 0, width, { ...theme.wall, base: '#B3D9FF', trim: '#5782AD', pattern: 'tiles' });
+    officeArt.rect(ctx, 0, 32, width, 7, '#96C8FA');
+    officeArt.rect(ctx, 0, 39, width, 3, '#5782AD');
+    officeArt.rect(ctx, 0, 42, 4, height - 42, '#5782AD');
+    officeArt.rect(ctx, width - 4, 42, 4, height - 42, '#5782AD');
+    officeArt.rect(ctx, 0, height - 6, width, 6, '#5782AD');
+    for (const rug of elements.filter(({ tipo }) => tipo === 'rug')) {
+      art.drawRug(ctx, rug.x, rug.y, rug.w, rug.h, rug.variante, seed);
+    }
+    const props = elements.filter((piece) => piece.tipo !== 'rug' && piece.station === undefined);
+    for (const piece of props) {
+      if (piece.parede) {
+        wallItem(ctx, piece.tipo, { x: piece.x, y: 6, w: piece.w, h: 30 }, seed);
+        continue;
+      }
+      const type = piece.tipo;
+      const variant = (type === 'armchair' || type === 'cafe_chair') ? piece.dir ?? piece.variante :
+        piece.variante;
+      const { base, front } = art.furnitureSprites(type, variant, 0, { seed });
+      const x = piece.x + piece.w / 2;
+      const y = piece.y + piece.h;
+      sprite(ctx, base, x, y);
+      if (front) sprite(ctx, front, x, y);
+    }
+    for (const desk of [...scene.stations].sort((a, b) => a.y - b.y)) {
+      const seat = desk.seat;
+      if (desk.agent && seat.dir === 'down') {
+        sprite(ctx, chair(seat, desk.agent).base, seat.x, seat.y + seat.chairOffset);
+      }
+      deskFace(ctx, frontDesk(desk), desk, desk.y);
+      if (desk.agent && seat.dir === 'up') {
+        const item = chair(seat, desk.agent);
+        sprite(ctx, item.base, seat.x, seat.y + seat.chairOffset);
+        if (item.front) chairBack(ctx, item.front, seat.x, seat.y, seat);
+      }
+    }
+  }
+
+  function person(item, label, look, hat, pose, time, agent, seat) {
+    if (item.label.textContent !== label) item.label.textContent = label;
+    item.node.dataset.pose = pose;
+    item.label.hidden = Boolean(seat?.labelHidden);
+    item.label.style.top = seat?.labelTop === undefined ? '' : `${seat.labelTop}px`;
+    item.label.style.marginLeft = seat?.labelShift ? `${seat.labelShift}px` : '';
+    item.label.style.width = seat?.labelWidth ? `${seat.labelWidth}px` : '';
+    const ctx = item.ctx;
+    ctx.clearRect(0, 0, 36, 43);
+    ctx.imageSmoothingEnabled = false;
+    const identity = agent.identity ?? agent.id;
+    if (item.projectLook?.identity !== identity) {
+      item.projectLook = {
+        identity, appearance: {
+          ...art.appearanceFromSeed(art.hash32(identity)),
+          top: swatch(agent).shirt, skin: look.skin, hair: look.hair,
+        },
+      };
+    }
+    const { appearance } = item.projectLook;
+    const poseName = pose === 'work' ? 'type' : pose === 'rest' ? 'sit' : pose;
+    const frame = Math.floor(time / art.poseFrameDuration(poseName)) % art.poseFrameCount(poseName);
+    const direction = seat?.dir ?? item.direction ?? 'down';
+    const actor = art.characterSprite({ appearance, dir: direction, pose: poseName, frame, seated: Boolean(seat) });
+    ctx.save();
+    if (seat?.tableEdge !== undefined) {
+      ctx.beginPath();
+      ctx.rect(0, 0, 36, 39 + seat.tableEdge);
+      ctx.clip();
+    }
+    const feet = seat?.tableEdge !== undefined ? 45 : 39;
+    sprite(ctx, actor, 18, feet);
+    // The colored backrest sits in front of the hips, while the head and shoulders stay above it.
+    if (seat?.dir === 'up') {
+      const { front } = chair(seat, agent);
+      chairBack(ctx, front, 18, feet, seat);
+    }
+    officeCustom.paint(ctx, 10, feet - 36, hat);
+    ctx.restore();
+  }
+
+  return { room, monitor, screen, person };
+})();
