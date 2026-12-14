@@ -6,6 +6,19 @@ const empty = document.querySelector('#empty');
 const queued = document.querySelector('#queued');
 const feedback = document.querySelector('#feedback');
 const bridge = window.orca?.plugin;
+const themeStore = officeTheme.createStore({
+  orcaStorage: window.orca?.storage,
+  localStorage: window.localStorage,
+  doc: document,
+});
+themeStore.initSync();
+void themeStore.syncFromOrca();
+let custom;
+const nameStore = officeAgentNames.createStore({
+  bridge,
+  localStorage: window.localStorage,
+  onChange: () => refreshAgentLabels(),
+});
 const scenes = new Map();
 const colors = ['#c9a5ff', '#8ff4c5', '#f7a8c3', '#f1ca82'];
 const skins = ['#eeba94', '#ad765d', '#f5ccae', '#845347'];
@@ -76,7 +89,8 @@ function surface(id, title, left, y, width, height, kind) {
     const plaque = document.createElement(branded ? 'img' : 'canvas');
     plaque.className = kind === 'chief' ? 'plaque chief-plaque' : 'plaque';
     if (branded) {
-      plaque.src = 'brand/logo-cubo-nome.png';
+      plaque.dataset.brandPlaque = 'true';
+      plaque.src = themeStore.logoFor('plaque');
       plaque.alt = '';
     }
     let linkedMark;
@@ -143,7 +157,10 @@ function projectLayout(room, desks, rect, doors, kind = 'project', sceneKey = ro
     scene.dirty = true;
     furnitureRevision++;
   }
-  const peopleKey = JSON.stringify(desks.map((desk) => [desk.name, desk.people.map((person) => [person.id, person.identity, person.title])]));
+  const peopleKey = JSON.stringify(desks.map((desk) => [
+    desk.name,
+    desk.people.map((person) => [person.id, person.identity, nameStore.labelFor(person)]),
+  ]));
   if (scene.peopleKey !== peopleKey) {
     scene.peopleKey = peopleKey;
     scene.dirty = true;
@@ -233,11 +250,19 @@ function arrangeStationLabels(scene) {
 }
 
 function displayTitle(agent) {
-  const title = agent.title?.trim() || (agent.kind === 'chat' ? 'Chat sem título' : agent.provider);
-  if (title === 'Chat sem título') return title;
-  const chars = [...title];
-  const limit = camera.scale >= 1.45 ? 18 : 12;
-  return chars.length <= limit ? title : `${chars.slice(0, limit).join('').trimEnd()}…`;
+  return nameStore.displayTitleFor(agent, camera.scale);
+}
+
+function refreshAgentLabels() {
+  for (const scene of scenes.values()) {
+    if (!scene.stations?.length) continue;
+    scene.peopleKey = undefined;
+    scene.labelsKey = undefined;
+    arrangeStationLabels(scene);
+    scene.stationLabels = new Map(scene.stations.map(({ id, labelTop, labelShift, labelWidth, labelHidden }) =>
+      [id, { labelTop, labelShift, labelWidth, labelHidden }]));
+  }
+  custom?.refreshAgents();
 }
 
 function update(next) {
@@ -252,6 +277,7 @@ function update(next) {
     };
   }
   snapshot = next;
+  nameStore.syncSnapshot(next.agents);
   const used = new Set();
   if (!bridge) {
     const units = officeLayout.tableUnits(next.desks, next.agents);
@@ -547,7 +573,8 @@ minimap.onclick = (event) => {
 function drawMinimap() {
   const map = mapProjection();
   if (!map || !floorMap) return;
-  mapCtx.fillStyle = '#21182e';
+  const { minimapBg, minimapStroke } = themeStore.getMapColors();
+  mapCtx.fillStyle = minimapBg;
   mapCtx.fillRect(0, 0, minimap.width, minimap.height);
   mapCtx.fillStyle = '#5782ad';
   for (const rect of [...floorMap.corridors, floorMap.exit]) {
@@ -558,7 +585,7 @@ function drawMinimap() {
     mapCtx.fillStyle = { chief: '#feda9b', support: '#96c8fa', project: '#b3d9ff', passage: '#7795b8' }[scene.kind];
     mapCtx.fillRect(scene.x * map.scale + map.x, scene.y * map.scale + map.y, scene.canvas.width * map.scale, scene.canvas.height * map.scale);
   }
-  mapCtx.strokeStyle = '#fff1bc';
+  mapCtx.strokeStyle = minimapStroke;
   mapCtx.strokeRect(map.x - camera.x * map.scale / camera.scale, map.y - camera.y * map.scale / camera.scale,
     viewport.clientWidth * map.scale / camera.scale, viewport.clientHeight * map.scale / camera.scale);
 }
@@ -680,13 +707,15 @@ function drawActors(time, seconds) {
     const desk = destinations.get(agent.deskId);
     const disposition = officeAgentState.next(agentStates.get(agent.id), agent, Date.now(), snapshot.at);
     agentStates.set(agent.id, disposition);
-    const label = agent.title?.trim() || agent.provider;
+    const customName = nameStore.customNameFor(agent);
+    const label = nameStore.labelFor(agent);
+    const resolvedAgent = customName ? { ...agent, customName } : agent;
     const look = appearance(agent.identity ?? agent.id);
     const place = chiefPlaces.get(agent.id);
     if (!desk && !place) {
       // A closed worktree cannot display an exit animation. Its resting
       // agents still have a bedroom and can be opened from their beds.
-      if (disposition.location === 'apartment') sleepers.set(agent.id, { ...agent, label, look });
+      if (disposition.location === 'apartment') sleepers.set(agent.id, { ...resolvedAgent, label, look });
       continue;
     }
     const index = desk?.desk.people.findIndex((item) => item.id === agent.id);
@@ -704,7 +733,9 @@ function drawActors(time, seconds) {
     const id = `agent:${agent.id}`;
     keep.add(id);
     const item = actor(id, true, disposition.location === 'apartment' ? position : target);
-    // Mostra o título com que o chat foi aberto (cortado com …); o nome do provedor só entra sem título.
+    item.agent = resolvedAgent;
+    if (!item.node.onclick) item.node.onclick = () => { if (item.agent) void focus(item.agent); };
+    // Mostra o nome fixo (ou o título com que o chat foi aberto, cortado com …); o nome do provedor só entra sem título.
     const display = displayTitle(agent);
     const description = agent.awaiting ? `Aguardando você: ${agent.awaiting.question}`
       : [label, stateNames[agent.state], agent.tool].filter(Boolean).join(' · ');
@@ -712,7 +743,6 @@ function drawActors(time, seconds) {
       item.node.title = description;
       item.node.setAttribute('aria-label', description);
       item.description = description;
-      item.node.onclick = () => focus(agent);
     }
     if (item.offsite && disposition.location !== 'apartment') {
       item.offsite = false;
@@ -725,7 +755,7 @@ function drawActors(time, seconds) {
     const atDesk = Boolean(station) && !moving && target === position;
     item.node.classList.toggle('at-desk', atDesk);
     item.node.classList.toggle('at-chief', Boolean(place) && !moving);
-    if (item.offsite) sleepers.set(agent.id, { ...agent, label, look });
+    if (item.offsite) sleepers.set(agent.id, { ...resolvedAgent, label, look });
     else if (place && !moving) {
       officeProjectArt.person(item, display, look, officeCustom.hatFor(agent), pose, poseTime, agent, place);
     } else if (moving || (desk?.scene.projectPlan && atDesk)) {
@@ -752,7 +782,14 @@ function drawActors(time, seconds) {
     officeArt.bot(item.ctx, 18, 28, moving ? Math.floor(time / 135) % 2 : 0, bot.state);
     item.label.textContent = bot.name;
   }
-  officeApartments.draw(sleepers, time, focus);
+  officeApartments.draw(sleepers, time, focus, {
+    agents: snapshot.agents,
+    labelFor: nameStore.labelFor,
+    hasCustomName: nameStore.hasCustomName,
+    customNameFor: nameStore.customNameFor,
+    onRename: (target, value) => nameStore.setName(target, value),
+    onFeedback: (message) => { feedback.textContent = message; },
+  });
   for (const [id, item] of characters) {
     if (!keep.has(id)) {
       item.node.remove();
@@ -791,8 +828,10 @@ function drawPerson(item, label, look, hat, pose, time, provider) {
 }
 
 let finishTour;
-const custom = officeCustom.mount({
+custom = officeCustom.mount({
   agents: agentList,
+  themeStore,
+  labelFor: nameStore.labelFor,
   tour(leg) {
     introLeg = leg;
     return new Promise((resolve) => { finishTour = resolve; });

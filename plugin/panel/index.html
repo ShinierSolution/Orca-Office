@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="office.css">
   <script defer src="sprites.js"></script>
   <script defer src="hat-schema.js"></script>
+  <script defer src="office-theme.js"></script>
+  <script defer src="agent-names.js"></script>
   <script defer src="customize.js"></script>
   <script defer src="agent-state.js"></script>
   <script defer src="layout.js"></script>
@@ -40,8 +42,8 @@
   </aside>
   <main>
     <header>
-      <img class="mark" src="brand/logo-circulo.png" alt="">
-      <h1>Shinier Office</h1>
+      <img id="office-logo" class="mark" src="brand/logo-circulo.png" alt="">
+      <h1 id="office-title">Shinier Office</h1>
       <span id="connection" role="status">Conectando…</span>
     </header>
     <div class="toolbar" aria-label="Controles do escritório">
@@ -51,6 +53,7 @@
       <button type="button" id="zoom-in" aria-label="Aumentar zoom">+</button>
       <button type="button" id="boss-settings">Chefe</button>
       <button type="button" id="hat-settings">Chapéus</button>
+      <button type="button" id="office-settings">Personalizar</button>
     </div>
     <div id="viewport" tabindex="0" aria-label="Mapa do escritório. Use as setas para mover e mais ou menos para ajustar o zoom.">
       <div id="world">
@@ -109,6 +112,7 @@
   <dialog id="support-dialog">
     <h2>Suporte</h2>
     <div class="support-actions">
+      <button type="button" id="support-office">Personalizar escritório</button>
       <button type="button" id="support-chief">Refazer o Chefe</button>
       <button type="button" id="support-change">Pedir mudança no plugin</button>
       <button type="button" id="support-hat">Gerar chapéu</button>
@@ -135,6 +139,74 @@
     </div>
     <p id="file-status" role="status" aria-live="polite"></p>
     <ul id="file-items"></ul>
+  </dialog>
+  <dialog id="office-settings-dialog" aria-labelledby="office-settings-title">
+    <form method="dialog" id="office-settings-form">
+      <h2 id="office-settings-title">Personalizar escritório</h2>
+      <div class="fields">
+        <div class="setting-row">
+          <label for="office-name-input">Nome do escritório</label>
+          <div class="setting-inline">
+            <input type="text" id="office-name-input" maxlength="60" placeholder="Shinier Office">
+            <button type="button" id="office-name-reset">Padrão</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="office-logo-input">Logo principal</label>
+          <div class="logo-preview-row">
+            <img id="office-logo-preview" src="brand/logo-circulo.png" alt="Prévia do logo">
+            <input type="file" id="office-logo-input" accept="image/*">
+            <button type="button" id="office-logo-reset">Padrão</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="office-ui-bg">Fundo do sistema</label>
+          <div class="setting-inline">
+            <input type="color" id="office-ui-bg" value="#15131f">
+            <span id="office-ui-bg-hex" class="color-hex">#15131f</span>
+            <button type="button" id="office-ui-bg-reset">Padrão</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="office-map-bg">Fundo do mapa</label>
+          <div class="setting-inline">
+            <input type="color" id="office-map-bg" value="#1c1827">
+            <span id="office-map-bg-hex" class="color-hex">#1c1827</span>
+            <button type="button" id="office-map-bg-reset">Padrão</button>
+          </div>
+        </div>
+      </div>
+      <p id="office-settings-status" role="status"></p>
+      <div class="toolbar">
+        <button type="submit" id="office-settings-save">Salvar</button>
+        <button type="button" id="office-settings-reset">Restaurar tudo</button>
+        <button type="button" id="office-settings-close">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="bed-context-menu" role="menu" aria-label="Ações da cama" hidden>
+    <div class="bed-menu-header">
+      <span id="bed-menu-title" class="bed-menu-title"></span>
+      <span id="bed-menu-subtitle" class="bed-menu-subtitle" hidden></span>
+    </div>
+    <button type="button" role="menuitem" id="bed-menu-rename">Renomear agente…</button>
+    <button type="button" role="menuitem" id="bed-menu-clear" hidden>Usar título do chat</button>
+  </div>
+  <dialog id="rename-agent-dialog" aria-labelledby="rename-agent-title">
+    <form method="dialog" id="rename-agent-form">
+      <h2 id="rename-agent-title">Renomear agente</h2>
+      <div class="fields">
+        <label for="rename-agent-input">Nome fixo no escritório</label>
+        <input type="text" id="rename-agent-input" maxlength="60" autocomplete="off">
+        <p id="rename-agent-chat-title" class="rename-chat-note"></p>
+      </div>
+      <p id="rename-agent-status" role="status"></p>
+      <div class="toolbar">
+        <button type="submit" id="rename-agent-save">Salvar</button>
+        <button type="button" id="rename-agent-clear">Usar título do chat</button>
+        <button type="button" id="rename-agent-cancel">Cancelar</button>
+      </div>
+    </form>
   </dialog>
 <script id="hat-examples" type="application/json">
 {

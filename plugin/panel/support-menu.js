@@ -17,6 +17,7 @@ const officeSupportMenu = {
       dialog.close();
       byId(id).click();
     }
+    byId('support-office').onclick = () => forward('office-settings');
     byId('support-chief').onclick = () => forward('boss-settings');
     byId('support-hat').onclick = () => forward('hat-settings');
     byId('support-change').onclick = async () => {

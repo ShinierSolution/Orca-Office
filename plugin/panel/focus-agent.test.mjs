@@ -35,3 +35,21 @@ test('diferencia id inexistente e erro do host', async () => {
   await failing(agent);
   assert.equal(message, 'O Orca não conseguiu abrir o agente.');
 });
+
+test('prioriza customName sobre title e provider no aviso de foco e demonstração', async () => {
+  const customAgent = { id: 'chat-1', title: 'Título antigo', customName: 'Arquiteto Fixo', provider: 'claude' };
+  const liveMessages = [];
+  const liveFocus = createAgentFocus(
+    async () => ({ ok: true, chatFallback: true }),
+    (text) => liveMessages.push(text),
+    () => 1,
+    () => {},
+  );
+  await liveFocus(customAgent);
+  assert.match(liveMessages.at(-1), /Abri a worktree de Arquiteto Fixo\. O chat não pode/);
+
+  const demoMessages = [];
+  const demoFocus = createAgentFocus(null, (text) => demoMessages.push(text), () => 1, () => {});
+  await demoFocus(customAgent);
+  assert.equal(demoMessages.at(-1), 'Selecionado na demonstração · Arquiteto Fixo');
+});

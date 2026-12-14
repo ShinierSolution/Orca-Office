@@ -46,7 +46,7 @@ const officeCustom = (() => {
     if (choices.some(([id]) => id === current)) select.value = current;
   }
 
-  function mount({ agents, tour }) {
+  function mount({ agents, tour, themeStore, labelFor }) {
     const boss = byId('boss-dialog');
     const chooser = byId('chief-agent');
     const agentField = byId('chief-agent-field');
@@ -90,7 +90,11 @@ const officeCustom = (() => {
 
     function refreshAgents() {
       if (!boss.open) return;
-      renderOptions(chooser, agents().map((agent) => [agent.id, agent.title || agent.provider]), chooser.value);
+      renderOptions(
+        chooser,
+        agents().map((agent) => [agent.id, labelFor ? labelFor(agent) : (agent.title || agent.provider)]),
+        chooser.value,
+      );
       provider();
     }
 
@@ -314,6 +318,159 @@ const officeCustom = (() => {
         hatStatus.textContent = 'Não foi possível gravar o chapéu.';
       }
     };
+
+    const officeDialog = byId('office-settings-dialog');
+    if (themeStore && officeDialog) {
+      const officeBtn = byId('office-settings');
+      const officeForm = byId('office-settings-form');
+      const nameInput = byId('office-name-input');
+      const nameReset = byId('office-name-reset');
+      const logoPreview = byId('office-logo-preview');
+      const logoInput = byId('office-logo-input');
+      const logoReset = byId('office-logo-reset');
+      const uiBgInput = byId('office-ui-bg');
+      const uiBgHex = byId('office-ui-bg-hex');
+      const uiBgReset = byId('office-ui-bg-reset');
+      const mapBgInput = byId('office-map-bg');
+      const mapBgHex = byId('office-map-bg-hex');
+      const mapBgReset = byId('office-map-bg-reset');
+      const officeStatus = byId('office-settings-status');
+      const officeSave = byId('office-settings-save');
+      const officeResetAll = byId('office-settings-reset');
+      const officeClose = byId('office-settings-close');
+      let officeDraft = {};
+      let officeBusy = false;
+      let officeSaved = false;
+      let logoRequest = 0;
+
+      function syncOfficeFields() {
+        nameInput.value = officeDraft.name ?? officeTheme.DEFAULTS.name;
+        logoPreview.src = officeDraft.logoDataUrl || officeTheme.DEFAULTS.headerLogo;
+        uiBgInput.value = officeDraft.uiBg || officeTheme.DEFAULTS.uiBg;
+        uiBgHex.textContent = uiBgInput.value;
+        mapBgInput.value = officeDraft.mapBg || officeTheme.DEFAULTS.mapBg;
+        mapBgHex.textContent = mapBgInput.value;
+        themeStore.preview(officeDraft);
+      }
+
+      officeBtn.onclick = () => {
+        if (officeDialog.open) return;
+        const current = themeStore.get();
+        officeDraft = {
+          name: current.name,
+          logoDataUrl: current.logoDataUrl,
+          uiBg: current.uiBg,
+          mapBg: current.mapBg,
+        };
+        officeSaved = false;
+        officeStatus.textContent = '';
+        logoInput.value = '';
+        syncOfficeFields();
+        officeDialog.showModal();
+        nameInput.focus();
+      };
+      nameInput.oninput = () => {
+        officeDraft.name = nameInput.value;
+        themeStore.preview(officeDraft);
+      };
+      nameReset.onclick = () => {
+        officeDraft.name = officeTheme.DEFAULTS.name;
+        syncOfficeFields();
+      };
+      uiBgInput.oninput = () => {
+        officeDraft.uiBg = uiBgInput.value;
+        uiBgHex.textContent = uiBgInput.value;
+        themeStore.preview(officeDraft);
+      };
+      uiBgReset.onclick = () => {
+        officeDraft.uiBg = officeTheme.DEFAULTS.uiBg;
+        syncOfficeFields();
+      };
+      mapBgInput.oninput = () => {
+        officeDraft.mapBg = mapBgInput.value;
+        mapBgHex.textContent = mapBgInput.value;
+        themeStore.preview(officeDraft);
+      };
+      mapBgReset.onclick = () => {
+        officeDraft.mapBg = officeTheme.DEFAULTS.mapBg;
+        syncOfficeFields();
+      };
+      logoReset.onclick = () => {
+        logoRequest++;
+        officeDraft.logoDataUrl = undefined;
+        logoInput.value = '';
+        syncOfficeFields();
+        officeStatus.textContent = 'Logo restaurado na prévia.';
+      };
+      logoInput.onchange = async (event) => {
+        const input = event.target;
+        const file = input.files?.[0];
+        if (!file || officeBusy) return;
+        const request = ++logoRequest;
+        officeStatus.textContent = 'Preparando logo…';
+        try {
+          const encoded = await officeTheme.encodeLogoFile(file);
+          if (request !== logoRequest) return;
+          officeDraft.logoDataUrl = encoded;
+          syncOfficeFields();
+          officeStatus.textContent = 'Logo pronto. Clique em Salvar para manter.';
+        } catch (error) {
+          if (request === logoRequest) {
+            officeStatus.textContent = error?.message || 'Não foi possível carregar a imagem selecionada.';
+          }
+        } finally {
+          input.value = '';
+        }
+      };
+      officeClose.onclick = () => { if (!officeBusy) officeDialog.close(); };
+      officeDialog.addEventListener('cancel', (event) => { if (officeBusy) event.preventDefault(); });
+      officeDialog.addEventListener('close', () => {
+        logoRequest++;
+        if (!officeSaved) themeStore.applyCurrent();
+      });
+      officeForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (officeBusy) return;
+        officeBusy = true;
+        officeSave.disabled = true;
+        officeResetAll.disabled = true;
+        officeStatus.textContent = 'Salvando…';
+        try {
+          await themeStore.save({
+            name: officeDraft.name,
+            logoDataUrl: officeDraft.logoDataUrl,
+            uiBg: officeDraft.uiBg,
+            mapBg: officeDraft.mapBg,
+          });
+          officeSaved = true;
+          officeDialog.close();
+        } catch {
+          officeStatus.textContent = 'Não foi possível salvar a personalização.';
+        } finally {
+          officeBusy = false;
+          officeSave.disabled = false;
+          officeResetAll.disabled = false;
+        }
+      };
+      officeResetAll.onclick = async () => {
+        if (officeBusy) return;
+        officeBusy = true;
+        officeSave.disabled = true;
+        officeResetAll.disabled = true;
+        officeStatus.textContent = 'Restaurando padrão…';
+        try {
+          await themeStore.reset();
+          officeSaved = true;
+          officeDialog.close();
+        } catch {
+          officeStatus.textContent = 'Não foi possível restaurar o padrão.';
+        } finally {
+          officeBusy = false;
+          officeSave.disabled = false;
+          officeResetAll.disabled = false;
+        }
+      };
+    }
 
     storage('get', photosKey).then((saved) => { chiefPreview = saved?.preview; }).catch(() => {});
     return {

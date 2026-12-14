@@ -43,8 +43,9 @@ Planta fixa com o Chefe no centro. Quem está aguardando você ocupa os lugares 
 ![Sinuca original em pixel art](docs/screens/readme-sinuca-galeria.png)
 
 ### Suporte, apartamentos e personalização
-- **Sala de Suporte** ligada a um projeto do Orca (menu "Vincular a outro projeto…"), com atalhos para refazer o Chefe, pedir mudança no plugin e gerar chapéus.
-- **Apartamentos** na barra lateral: um por projeto, um quarto por worktree e uma cama por agente. Clicar abre a worktree.
+- **Sala de Suporte** ligada a um projeto do Orca (menu "Vincular a outro projeto…"), com atalhos para personalizar o escritório, refazer o Chefe, pedir mudança no plugin e gerar chapéus.
+- **Personalizar escritório:** botão "Personalizar" na barra de ferramentas para trocar o nome do painel, o logo principal e as cores de fundo do sistema e do mapa de forma independente, salvando no armazenamento local do plugin.
+- **Apartamentos** na barra lateral: um por projeto, um quarto por worktree e uma cama por agente. Clicar abre a worktree, e o botão direito em qualquer cama permite definir um nome fixo para o agente no lugar do título do chat (ou voltar ao título do chat).
 - **Chapéus por skill:** descritores 16×16 importados como JSON, com prévia e aprovação antes de salvar.
 - **Prévia do Chefe:** escolha de até 4 fotos que ficam só no armazenamento local do plugin. A geração ainda é simulada.
 - **Item na barra de status** do Orca para abrir o painel.

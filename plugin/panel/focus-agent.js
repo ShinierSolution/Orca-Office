@@ -10,7 +10,7 @@ function createAgentFocus(request, show, schedule = setTimeout, cancel = clearTi
       cancel(timer);
       timer = undefined;
     }
-    const name = agent.title || agent.provider;
+    const name = agent.customName || agent.title || agent.provider;
     function feedback(message, temporary = false) {
       if (serial !== sequence) return;
       show(message);
