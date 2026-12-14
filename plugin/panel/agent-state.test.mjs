@@ -2,15 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import './agent-state.js';
 
-const { next, chiefSeat } = globalThis.officeAgentState;
+const { next, chiefOrder } = globalThis.officeAgentState;
 
-test('working stays at the desk, waiting and blocked head to the chief with four seats', () => {
+test('working stays at the desk, waiting and blocked head to the chief', () => {
   assert.equal(next(undefined, { state: 'working' }, 0, 0).location, 'desk');
   for (const state of ['waiting', 'blocked']) assert.equal(next(undefined, { state }, 0, 0).location, 'chief');
-  assert.equal(chiefSeat(0).pose, 'wait');
-  assert.equal(chiefSeat(3).pose, 'wait');
-  assert.equal(chiefSeat(4).pose, 'idle');
-  assert.notEqual(chiefSeat(12).y, chiefSeat(4).y);
 });
 
 test('crosses three minutes once, stays asleep through jitter and wakes on work', () => {
@@ -35,4 +31,23 @@ test('pergunta mantém o agente com o Chefe mesmo após descanso ou leitura', ()
   }
   assert.equal(next(undefined, { state: 'done' }, now, now).location, 'desk');
   assert.equal(next(undefined, { state: 'waiting' }, now, now).location, 'chief');
+});
+
+test('fila do Chefe preserva chegada, desempata por id e avança sem buracos', () => {
+  const rows = ['e','d','a','c','b'].map(id=>({id,since:id==='e'?10:20}));
+  const first = chiefOrder([], rows);
+  assert.deepEqual(first,['e','a','b','c','d']);
+  assert.deepEqual(chiefOrder(first,[{id:'z',since:0}, ...rows.filter(a=>a.id!=='a')]),['e','b','c','d','z']);
+  assert.deepEqual(chiefOrder(first,[]),[]);
+});
+
+test('ordem elimina IDs duplicados usando a primeira chegada', () => {
+  assert.deepEqual(chiefOrder([], [{id:'a',since:1},{id:'b',since:2},{id:'a',since:3}]), ['a','b']);
+});
+test('reordenar a entrada preserva a fila e quem retorna vai ao fim', () => {
+  const rows = ['a','b','c'].map((id,since)=>({id,since}));
+  const prior = chiefOrder([],rows);
+  assert.deepEqual(chiefOrder(prior,[...rows].reverse()),prior);
+  const left = chiefOrder(prior,rows.slice(1));
+  assert.deepEqual(chiefOrder(left,rows),['b','c','a']);
 });

@@ -40,3 +40,43 @@ test('routes inside an office around a desk instead of walking through it', () =
     }
   }
 });
+
+import chiefRoom from './chief-room.js';
+import { createHash } from 'node:crypto';
+
+test('30 rotas da porta sul preservam curvas e distâncias sem reordenar toda a fila', () => {
+  const map = { ...layout.plan([]), tile };
+  const room = { ...scene(map.rooms[0]), projectPlan: chiefRoom.plan };
+  const start = officePath.portal(map.exit.doors[0],tile).inner;
+  const targets = Array.from({ length:30 }, (_,i) => chiefRoom.slots[i] ?? chiefRoom.queue(i));
+  const sort = Array.prototype.sort;
+  let sorts = 0;
+  let routes;
+  try {
+    Array.prototype.sort = function(compare) { sorts++; return sort.call(this, compare); };
+    routes = targets.map(p => officePath.walk([room], start, { x:room.x+p.x, y:room.y+p.y }, map));
+  } finally { Array.prototype.sort = sort; }
+  const distances = routes.map(route => {
+    let {x,y} = start;
+    let distance = 0;
+    for (const p of route) {
+      assert.ok(x === p.x || y === p.y);
+      while (x !== p.x || y !== p.y) {
+        x += 4*Math.sign(p.x-x);
+        y += 4*Math.sign(p.y-y);
+        distance += 4;
+        // O A* permite o destino arredondado na borda do móvel.
+        if (x === route.at(-1).x && y === route.at(-1).y) continue;
+        assert.ok(!room.projectPlan.pathBlocks.some(b => x-room.x >= b.x && x-room.x < b.x+b.w &&
+          y-room.y >= b.y && y-room.y < b.y+b.h));
+      }
+    }
+    return distance;
+  });
+  // Referência do A* anterior à T23b, executado sobre a planta atual.
+  assert.deepEqual(distances,[136,120,104,120,152,72,176,128,264,248,232,312,248,240,256,
+    272,184,200,216,280,328,104,136,168,104,136,72,72,64,96]);
+  assert.equal(createHash('sha256').update(JSON.stringify(routes)).digest('hex'),
+    '387440451fb837ff77ba3ed70bc97c563c029b74f1fee237f662b19ad4ea7198');
+  assert.equal(sorts,0);
+});

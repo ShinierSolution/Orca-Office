@@ -176,17 +176,7 @@ const officeArt = (() => {
 
   function interior(ctx, width, height, kind, decor) {
     room(ctx, width, height, decor);
-    if (kind === 'chief') {
-      rect(ctx, 82, 57, 114, 56, '#96C8FA');
-      rect(ctx, 85, 60, 108, 50, '#B3D9FF');
-      rect(ctx, 108, 68, 61, 17, ink);
-      rect(ctx, 111, 69, 55, 11, '#FEDA9B');
-      for (let i = 0; i < 4; i++) {
-        const x = 56 + 53 * i;
-        rect(ctx, x - 9, 115, 18, 18, ink);
-        rect(ctx, x - 7, 117, 14, 11, '#FEDA9B');
-      }
-    } else if (kind === 'support') {
+    if (kind === 'support') {
       rect(ctx, 34, 59, 28, 38, ink);
       for (let i = 0; i < 3; i++) {
         rect(ctx, 36, 62 + i * 11, 24, 8, '#9773a5');

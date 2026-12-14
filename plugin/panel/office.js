@@ -60,6 +60,10 @@ const supportBench = { id: '@support-bench', name: 'Bancada de Suporte',
   terminalCount: 1, minWidth: 110, people: [] };
 const supportLook = { shirt: '#568f86', skin: '#eeba94', hair: '#805136', style: 1 };
 const agentStates = new Map();
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let chiefOrder = [];
+const chiefPlaces = new Map();
+const defaultChief = { shirt: '#a36b89', skin: '#eeba94', hair: '#695579' };
 
 function surface(id, title, left, y, width, height, kind) {
   let scene = scenes.get(id);
@@ -271,7 +275,13 @@ function update(next) {
   const fixed = (id, title, rect, kind) => surface(id, title, rect.x * tile, rect.y * tile, rect.w * tile, rect.h * tile, kind);
   const chiefScene = fixed(chiefId, 'Sala do Chefe', chief, 'chief');
   chiefScene.id = officeLayout.CHIEF;
-  chiefScene.anchors = [{ id: 'chief', x: 136, y: 124, dir: 'down' }, { id: 'chief-guest', x: 258, y: 138, dir: 'left' }];
+  chiefScene.anchors = Object.values(officeChiefRoom.anchors);
+  chiefScene.projectPlan = officeChiefRoom.plan;
+  chiefScene.stations = [];
+  const waiting = next.agents.filter(a => a.awaiting || a.state === 'waiting' || a.state === 'blocked');
+  chiefOrder = officeAgentState.chiefOrder(chiefOrder, waiting.map(a => ({ id: a.id, since: a.stateSince ?? next.at })));
+  chiefPlaces.clear();
+  chiefOrder.forEach((id,i) => chiefPlaces.set(id, officeChiefRoom.slots[i] ?? officeChiefRoom.queue(i)));
   used.add(chiefId).add(supportId);
   const peopleByDesk = new Map();
   for (const agent of next.agents) {
@@ -334,7 +344,8 @@ function update(next) {
         const outer = officePath.portal(door, tile).outer;
         return { side: door.side, x: outer.x - scene.x, y: outer.y - scene.y };
       });
-      scene.decor = officeWallLayout.decor(scene.canvas.width, scene.canvas.height, localDoors, scene.kind, titleWidth);
+      scene.decor = scene.kind === 'chief' ? officeChiefRoom.wall(localDoors,titleWidth)
+        : officeWallLayout.decor(scene.canvas.width, scene.canvas.height, localDoors, scene.kind, titleWidth);
       function place(element, rect) {
         if (!element) return;
         element.hidden = !rect;
@@ -636,7 +647,8 @@ function drawActors(time, seconds) {
   if (supportMoving || supportTarget === supportSeat) {
     officeProjectArt.person(supportActor, 'Suporte', supportLook, null, supportMoving ? 'walk' : 'stand',
       time, supportStaff);
-  } else drawPerson(supportActor, 'Suporte', supportLook, null, 'idle', time, 'support');
+  } else officeProjectArt.person(supportActor, 'Suporte', supportLook, null, 'stand',
+    reducedMotion.matches ? 0 : time, supportStaff, { ...chiefGuest, seated: false });
   keep.add(supportId);
   if (introLeg === 'visit' || introLeg === 'return') {
     if (supportMoving) {
@@ -657,10 +669,12 @@ function drawActors(time, seconds) {
   const chiefSeat = fixedPosition(chief, 'chief');
   const chiefActor = actor(chiefId, false, chiefSeat);
   move(chiefActor, chiefSeat, seconds);
-  drawPerson(chiefActor, 'Chefe', officeCustom.chiefPreview() ?? { shirt: '#a36b89', skin: '#eeba94', hair: '#695579', style: 0 }, null, 'work', time, 'chief');
+  const poseTime = reducedMotion.matches ? 0 : time;
+  officeProjectArt.person(chiefActor, 'Chefe', officeCustom.chiefPreview() ?? defaultChief, null, 'work', poseTime,
+    { id: 'chief' }, chiefSeat);
   keep.add(chiefId);
 
-  let waiting = 0;
+  let sofaOccupied = false;
   officeHelpers.begin();
   for (const agent of snapshot.agents) {
     const desk = destinations.get(agent.deskId);
@@ -668,21 +682,21 @@ function drawActors(time, seconds) {
     agentStates.set(agent.id, disposition);
     const label = agent.title?.trim() || agent.provider;
     const look = appearance(agent.identity ?? agent.id);
-    if (!desk) {
+    const place = chiefPlaces.get(agent.id);
+    if (!desk && !place) {
       // A closed worktree cannot display an exit animation. Its resting
       // agents still have a bedroom and can be opened from their beds.
       if (disposition.location === 'apartment') sleepers.set(agent.id, { ...agent, label, look });
       continue;
     }
-    const index = desk.desk.people.findIndex((item) => item.id === agent.id);
-    const station = desk.place(index);
-    const position = station ?? { x: desk.scene.x + 24 + index % 4 * 26, y: desk.scene.y + 78 + Math.floor(index / 4) * 36 };
+    const index = desk?.desk.people.findIndex((item) => item.id === agent.id);
+    const station = desk?.place(index);
+    const position = station ?? (!desk ? entryPoint : { x: desk.scene.x + 24 + index % 4 * 26, y: desk.scene.y + 78 + Math.floor(index / 4) * 36 });
     let target = position;
     let pose = station ? 'work' : 'idle';
-    if (disposition.location === 'chief') {
-      const seat = officeAgentState.chiefSeat(waiting++);
-      target = { x: chief.x + seat.x, y: chief.y + seat.y + 12 };
-      pose = seat.pose;
+    if (place) {
+      target = { x: chief.x + place.x, y: chief.y + place.y };
+      pose = place.pose;
     } else if (agent.state === 'done' || agent.state === 'idle') {
       pose = 'rest';
       if (disposition.location === 'apartment') target = exitPoint;
@@ -705,17 +719,25 @@ function drawActors(time, seconds) {
       Object.assign(item, entryPoint, { target: '', route: [] });
     }
     const moving = !item.offsite && move(item, target, seconds);
+    if (officeChiefRoom.watching(place, moving)) sofaOccupied = true;
     if (!moving && disposition.location === 'apartment') item.offsite = true;
     item.node.hidden = Boolean(item.offsite);
     const atDesk = Boolean(station) && !moving && target === position;
     item.node.classList.toggle('at-desk', atDesk);
+    item.node.classList.toggle('at-chief', Boolean(place) && !moving);
     if (item.offsite) sleepers.set(agent.id, { ...agent, label, look });
-    else if (desk.scene.projectPlan && (atDesk || moving)) {
+    else if (place && !moving) {
+      officeProjectArt.person(item, display, look, officeCustom.hatFor(agent), pose, poseTime, agent, place);
+    } else if (moving || (desk?.scene.projectPlan && atDesk)) {
       officeProjectArt.person(item, display, look, officeCustom.hatFor(agent), moving ? 'walk' : pose, time, agent, atDesk ? position : undefined);
     } else drawPerson(item, display, look, officeCustom.hatFor(agent), moving ? 'walk' : pose, time, agent.provider);
     if (station && !item.offsite && agent.helpers?.reliable) drawHelpers(agent, desk, index, station, look, time, seconds);
   }
   officeHelpers.end();
+  if (chief.sofaOccupied !== sofaOccupied) {
+    chief.sofaOccupied = sofaOccupied;
+    chief.dirty = true;
+  }
 
   const openDesks = [...destinations.values()].filter(({ desk }) => desk.hasOpenTabs);
   for (const bot of snapshot.bots) {

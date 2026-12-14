@@ -144,3 +144,16 @@ for (const [pose, frames] of Object.entries(art.POSE_FRAMES)) {
     ctx.drawImage(sprite.canvas, 0, 0);
   });
 }
+
+card(document.querySelector('#sinuca .grid'), 'Sinuca · tacada e espera', 156, 52, ctx => {
+  ctx.fillStyle = '#F5F2EE';
+  ctx.fillRect(0,0,156,52);
+  officePool.table(ctx, 46, 44);
+  for (const [x,dir] of [[38,'right'],[118,'left'],[14,'down'],[140,'down']]) {
+    const player = art.characterSprite({ appearance: art.appearanceFromSeed(x), dir, pose: 'stand', frame: 1 });
+    if (dir === 'down') {
+      ctx.drawImage(player.canvas,x-player.ax,42-player.ay);
+      officePool.cue(ctx,x,42,dir,2);
+    } else officePool.strike(ctx,player,x,42,dir,2);
+  }
+});

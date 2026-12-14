@@ -22,6 +22,75 @@ globalThis.officePath = (() => {
       point.y >= room.y && point.y < room.y + room.canvas.height);
   }
 
+  // Heap mínimo de custos distintos. Cada custo tem uma pilha para reproduzir
+  // o desempate original (sort estável e pop) sem reordenar nós empatados.
+  class Frontier {
+    heap = [];
+    buckets = new Map();
+
+    push(node) {
+      const cost = node.f;
+      const bucket = this.buckets.get(cost);
+      if (bucket) {
+        bucket.push(node);
+        return;
+      }
+      this.buckets.set(cost, [node]);
+      const heap = this.heap;
+      let i = heap.length;
+      while (i) {
+        const parent = (i - 1) >> 1;
+        if (cost >= heap[parent]) break;
+        heap[i] = heap[parent];
+        i = parent;
+      }
+      heap[i] = cost;
+    }
+
+    pop() {
+      const heap = this.heap;
+      const cost = heap[0];
+      const bucket = this.buckets.get(cost);
+      const node = bucket.pop();
+      if (bucket.length) return node;
+      this.buckets.delete(cost);
+      const last = heap.pop();
+      if (heap.length) {
+        let i = 0;
+        while (2*i+1 < heap.length) {
+          let child = 2*i+1;
+          if (child+1 < heap.length && heap[child+1] < heap[child]) child++;
+          if (heap[child] >= last) break;
+          heap[i] = heap[child];
+          i = child;
+        }
+        heap[i] = last;
+      }
+      return node;
+    }
+  }
+
+  // Rasteriza os retângulos uma vez por busca, inclusive armários que podem mudar.
+  function obstacles(room, columns, rows) {
+    const blocked = new Uint8Array(columns * rows);
+    function mark(left,top,right,bottom) {
+      const x = Math.max(0,Math.ceil(left/cell));
+      const end = Math.min(columns,Math.ceil(right/cell));
+      const stop = Math.min(rows,Math.ceil(bottom/cell));
+      if (end <= x) return;
+      for (let y = Math.max(0,Math.ceil(top/cell)); y < stop; y++) {
+        blocked.fill(1,y*columns+x,y*columns+end);
+      }
+    }
+    for (const boxes of [room.cabinetBlocks,room.projectPlan?.pathBlocks]) {
+      for (const b of boxes ?? []) mark(b.x,b.y,b.x+b.w,b.y+b.h);
+    }
+    if (!room.projectPlan) for (const d of room.desks ?? []) {
+      mark(d.x-34,d.y-9,(Math.floor((d.x+d.width/2)/cell)+1)*cell,d.y+15);
+    }
+    return blocked;
+  }
+
   // Four-way A* with a turn penalty, adapted from Habblaud's world/path/astar.ts.
   function indoors(room, from, to) {
     const width = room.canvas.width;
@@ -31,15 +100,18 @@ globalThis.officePath = (() => {
     const local = (point) => ({ x: clamp(point.x - room.x, 8, width - 8), y: clamp(point.y - room.y, 44, bottom) });
     const start = local(from);
     const goal = local(to);
-    const key = (x, y) => y * width + x;
-    const first = { ...start, g: 0, f: 0, facing: -1, prev: null };
-    const open = [first];
-    const best = new Map([[key(start.x, start.y), 0]]);
+    const columns = Math.ceil(width/cell);
+    const rows = bottom/cell+1;
+    const key = (x,y) => (y/cell)*columns+x/cell;
+    const blocked = obstacles(room,columns,rows);
+    const best = new Float64Array(columns*rows).fill(Infinity);
+    best[key(start.x,start.y)] = 0;
+    const open = new Frontier();
+    open.push({ ...start, g: 0, f: 0, facing: -1, prev: null });
 
-    while (open.length) {
-      open.sort((a, b) => b.f - a.f);
+    while (open.heap.length) {
       const current = open.pop();
-      if (current.g !== best.get(key(current.x, current.y))) continue;
+      if (current.g !== best[key(current.x,current.y)]) continue;
       if (current.x === goal.x && current.y === goal.y) {
         const path = [];
         for (let previous = current; previous.prev; previous = previous.prev) {
@@ -48,21 +120,17 @@ globalThis.officePath = (() => {
         path.reverse();
         return path.filter((point, index) => point.facing !== path[index + 1]?.facing);
       }
-      for (const [index, [dx, dy]] of directions.entries()) {
+      for (let index = 0; index < directions.length; index++) {
+        const dx = directions[index][0], dy = directions[index][1];
         const x = current.x + dx * cell;
         const y = current.y + dy * cell;
         if (x < 8 || x > width - 8 || y < 44 || y > bottom) continue;
         const destination = x === goal.x && y === goal.y;
-        if (!destination && room.cabinetBlocks?.some((box) =>
-          x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h)) continue;
-        if (!destination && room.projectPlan?.pathBlocks.some((box) =>
-          x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h)) continue;
-        if (!destination && !room.projectPlan && room.desks?.some((desk) => x >= desk.x - 34 && x <= desk.x + desk.width / 2 &&
-            y >= desk.y - 9 && y <= desk.y + 14)) continue;
-
+        const id = key(x,y);
+        if (!destination && blocked[id]) continue;
         const g = current.g + 1 + (current.facing !== -1 && current.facing !== index ? 0.35 : 0);
-        if (g >= (best.get(key(x, y)) ?? Infinity)) continue;
-        best.set(key(x, y), g);
+        if (g >= best[id]) continue;
+        best[id] = g;
         open.push({ x, y, g, f: g + (Math.abs(x - goal.x) + Math.abs(y - goal.y)) / cell, facing: index, prev: current });
       }
     }

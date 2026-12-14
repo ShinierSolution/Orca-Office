@@ -12,9 +12,13 @@ globalThis.officeAgentState = Object.freeze({
     return { location: sleeping ? 'apartment' : 'desk', at };
   },
 
-  chiefSeat(index) {
-    return index < 4
-      ? { x: 56 + index * 53, y: 130, pose: 'wait' }
-      : { x: 48 + ((index - 4) % 8) * 22, y: 164 + Math.floor((index - 4) / 8) * 32, pose: 'idle' };
+  chiefOrder(previous, waiting) {
+    const incoming = new Map();
+    for (const { id, since } of waiting) {
+      incoming.set(id, Math.min(incoming.get(id) ?? Infinity, since));
+    }
+    const order = previous.filter(id => incoming.delete(id));
+    const fresh = [...incoming].sort(([a, at], [b, bt]) => at - bt || a.localeCompare(b));
+    return order.concat(fresh.map(([id]) => id));
   },
 });

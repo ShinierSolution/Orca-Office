@@ -433,3 +433,5 @@ button.desk-computer {
 
 #viewport, #viewport * { -webkit-user-select: none; user-select: none; }
 #viewport img, #viewport canvas { -webkit-user-drag: none; }
+.agent.at-chief .actor-label { font-size: 6px; text-align: center; padding: 1px; }
+.agent.at-chief:is(:hover,:focus-visible) .actor-label { width: max-content !important; max-width: 96px; visibility: visible !important; font-size: 8px; }

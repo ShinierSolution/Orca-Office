@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import chief from './chief-room.js';
 import modules from './room-modules.js';
 import mosaic from './room-mosaic.js';
 import officeProjectRoom from './project-room.js';
@@ -10,24 +11,27 @@ const atlas = runInNewContext(readFileSync(new URL('./vendor/habblaud.js', impor
   document: { createElement: () => ({ getContext: () => null }) },
 });
 const art = runInNewContext(readFileSync(new URL('./project-art.js', import.meta.url), 'utf8') + '\nofficeProjectArt', {
+  officePool: { table(ctx,x,y) { ctx.drawImage({ type: 'pool' },x,y); } },
   officeProjectRoom, officeArt: { rect() {} },
   habblaudArt: {
-    roomTheme: () => ({}), drawFloor() {}, drawWallFace() {}, hash32: () => 0,
+    drawScreen(ctx,rect,mode) { ctx.drawImage({type: mode},rect.x,rect.y); },
+    roomTheme: () => ({}), drawFloor() {}, drawRug() {}, drawWallFace() {}, hash32: () => 0,
     furnitureSprites(type, variant) {
       if (type === 'plant_tall' || type === 'bench') {
         const { base } = atlas.furnitureSprites(type, variant);
         return { base: { ...base, canvas: { ...base.canvas, type, variant } } };
       }
+      if (type === 'arcade') return {base:{ax:8,ay:39,canvas:{type,variant},rects:{screen:{x:3,y:7,w:10,h:7}}}};
       const layer = front => ({ ax: 0, ay: 0, canvas: { type, variant, front } });
       return { base: layer(false), front: variant === 'up' || type === 'office_chair' ? layer(true) : undefined };
     },
   },
 });
 
-function draw(elements, stations = []) {
+function draw(elements, stations = [], sofaOccupied = false) {
   const calls = [];
-  const ctx = { fillRect() {}, drawImage(sprite, x, y) { calls.push({ ...sprite, x, y }); } };
-  art.room({ ctx, canvas: { width: 320, height: 240 }, projectPlan: { seed: 1, elements }, stations });
+  const ctx = { save() {}, restore() {}, rect() {}, clip() {}, beginPath() {}, fillRect() {}, drawImage(sprite, x, y) { calls.push({ ...sprite, x, y }); } };
+  art.room({ ctx, sofaOccupied, canvas: { width: 320, height: 240 }, projectPlan: { seed: 1, elements }, stations });
   return calls;
 }
 
@@ -102,5 +106,17 @@ test('samambaias ficam a 4–10 pixels do móvel adjacente', () => {
     const left = edge - side * half - neighbor.ax;
     const gap = side < 0 ? left - (call.x - base.ax + base.canvas.width) : call.x - base.ax - left - neighbor.canvas.width;
     assert.ok(gap >= 4 && gap <= 10, JSON.stringify({ type, side, gap }));
+  }
+});
+
+test('Chefe desenha móveis por profundidade e liga a TV com o sofá ocupado', () => {
+  for (const on of [false,true]) {
+    const calls = draw(chief.plan.elements, [], on);
+    assert.equal(calls.find(c=>c.type==='tv').variant, on ? 'ligada' : 'desligada');
+    assert.equal(calls.filter(c=>c.type==='game').length,3);
+    const bases = calls.filter(c=>!c.front && !['tv','game'].includes(c.type));
+    assert.deepEqual(bases.slice(-4).map(c=>c.type),['pool','arcade','arcade','arcade']);
+    for (const c of bases) if(c.type==='arcade') c.y+=39;
+    assert.deepEqual(bases.map(c=>c.y),bases.map(c=>c.y).sort((a,b)=>a-b));
   }
 });

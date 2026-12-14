@@ -66,9 +66,9 @@ const officeProjectArt = (() => {
     officeArt.rect(ctx, 0, Math.min(height - 1, 3), 3, 1, '#5782AD');
   }
 
-  function wallItem(ctx, kind, box, seed) {
+  function wallItem(ctx, kind, box, seed, sofaOccupied) {
     if (!box) return;
-    const { base } = art.furnitureSprites(kind, kind === 'poster' ? 'cat' : undefined, 0, { seed });
+    const { base } = art.furnitureSprites(kind, kind === 'poster' ? 'cat' : kind === 'tv' ? (sofaOccupied ? 'ligada' : 'desligada') : undefined, 0, { seed });
     const x = box.x + Math.round((box.w - base.canvas.width) / 2);
     const y = box.y + Math.round((box.h - base.canvas.height) / 2);
     // Large accessories are clipped to their assigned wall rectangle to leave every doorway clear.
@@ -77,6 +77,10 @@ const officeProjectArt = (() => {
     ctx.rect(box.x, box.y, box.w, box.h);
     ctx.clip();
     ctx.drawImage(base.canvas, x, y);
+    const tv = base.rects?.tv;
+    if (tv && sofaOccupied) {
+      art.drawScreen(ctx, { ...tv, x: x + tv.x, y: y + tv.y }, 'show', 1000, seed);
+    }
     const face = base.rects?.face;
     const board = base.rects?.board;
     if (face) art.drawClock(ctx, { ...face, x: x + face.x, y: y + face.y }, sampleTime);
@@ -84,6 +88,25 @@ const officeProjectArt = (() => {
       { status: 'pending' }, { status: 'in_progress' }, { status: 'completed' },
     ], 0);
     ctx.restore();
+  }
+
+  function arcade(ctx, base, x, y) {
+    const left = x-base.ax, top = y-base.ay;
+    const screen = base.rects.screen;
+    const rect = (dx,dy,w,h,color) => officeArt.rect(ctx,left+dx,top+dy,w,h,color);
+    sprite(ctx,base,x,y);
+    // Frisos e letreiro sobre a carcaça do atlas, preservando os controles.
+    for (const side of [1,14]) rect(side,5,1,32,'#5782AD');
+    rect(1,1,14,4,'#FEDA9B');
+    rect(1,1,14,1,'#B3D9FF');
+    for (const dx of [3,5,8,10,12]) rect(dx,3,1,1,'#AE8E3E');
+    rect(2,screen.y-1,12,screen.h+2,'#96C8FA');
+    ctx.save();
+    ctx.shadowColor = '#96C8FA';
+    ctx.shadowBlur = 3;
+    rect(screen.x,screen.y,screen.w,screen.h,'#B3D9FF');
+    ctx.restore();
+    art.drawScreen(ctx,{ ...screen,x:left+screen.x,y:top+screen.y },'game',1100,x/16|0);
   }
 
   function room(scene) {
@@ -108,7 +131,11 @@ const officeProjectArt = (() => {
     for (const piece of elements) {
       if (piece.tipo === 'rug' || piece.station !== undefined) continue;
       if (piece.parede) {
-        wallItem(ctx, piece.tipo, { x: piece.x, y: 6, w: piece.w, h: 30 }, seed);
+        wallItem(ctx, piece.tipo, { x: piece.x, y: piece.wallY ?? 6, w: piece.w, h: 30 }, seed, scene.sofaOccupied);
+        continue;
+      }
+      if (piece.tipo === 'pool') {
+        queue.push({ pool: true, x: piece.x, y: piece.y + piece.h, order: 0 });
         continue;
       }
       const variant = piece.tipo === 'armchair' || piece.tipo === 'cafe_chair' ? piece.dir ?? piece.variante : piece.variante;
@@ -123,7 +150,7 @@ const officeProjectArt = (() => {
           x = piece.x < bench.x ? left - 7 - base.canvas.width + base.ax : left + benchSprite.canvas.width + 7 + base.ax;
         }
       }
-      queue.push({ base, front, x, y: piece.y + piece.h,
+      queue.push({ base, front, x, arcade: piece.tipo === 'arcade', y: piece.y + piece.h + (piece.offsetY ?? 0),
         order: piece.assento ? seatOrder(piece.dir) : 0 });
     }
     for (const desk of scene.stations) {
@@ -135,7 +162,9 @@ const officeProjectArt = (() => {
     }
     queue.sort((a, b) => a.y - b.y || a.order - b.order);
     for (const item of queue) {
-      if (item.desk) {
+      if (item.pool) officePool.table(ctx, item.x, item.y);
+      else if (item.arcade) arcade(ctx,item.base,item.x,item.y);
+      else if (item.desk) {
         const inset = item.desk.seat.dir === 'down' ? rearInset : 0;
         deskFace(ctx, item.base, item.desk, item.y + inset);
         if (item.desk.seat.dir === 'down') {
@@ -171,19 +200,21 @@ const officeProjectArt = (() => {
     ctx.clearRect(0, 0, 36, 43);
     ctx.imageSmoothingEnabled = false;
     const identity = agent.identity ?? agent.id;
-    if (item.projectLook?.identity !== identity) {
+    if (item.projectLook?.identity !== identity || (agent.id === 'chief' && item.projectLook.look !== look)) {
       item.projectLook = {
-        identity, appearance: {
+        identity, look, appearance: {
           ...art.appearanceFromSeed(art.hash32(identity)),
-          top: swatch(agent).shirt, skin: look.skin, hair: look.hair,
+          top: agent.id === 'chief' ? look.shirt : swatch(agent).shirt, skin: look.skin, hair: look.hair,
         },
       };
     }
     const { appearance } = item.projectLook;
-    const poseName = pose === 'work' ? 'type' : pose === 'rest' ? 'sit' : pose;
+    const poseName = pose === 'work' ? 'type' : pose === 'rest' || pose === 'watch' ? 'sit' :
+      pose === 'cue' ? 'stand' : pose;
     const frame = Math.floor(time / art.poseFrameDuration(poseName)) % art.poseFrameCount(poseName);
     const direction = seat?.dir ?? item.direction ?? 'down';
-    const actor = art.characterSprite({ appearance, dir: direction, pose: poseName, frame, seated: Boolean(seat) });
+    const actor = art.characterSprite({ appearance, dir: direction, pose: poseName, frame,
+      held: seat?.prop === 'book' ? 'book' : undefined, seated: seat?.seated ?? Boolean(seat) });
     ctx.save();
     if (seat?.tableEdge !== undefined) {
       ctx.beginPath();
@@ -191,9 +222,31 @@ const officeProjectArt = (() => {
       ctx.clip();
     }
     const feet = seat?.tableEdge !== undefined ? 45 : 39;
-    sprite(ctx, actor, 18, feet);
+    if (pose === 'cue') {
+      const phase = [0,1,2,1][Math.floor(time/300)%4];
+      officePool.strike(ctx, actor, 18, feet, direction, phase);
+    } else {
+      sprite(ctx, actor, 18, feet);
+      if (seat?.prop === 'cue') officePool.cue(ctx,18,feet,direction,0);
+    }
     // The colored backrest sits in front of the hips, while the head and shoulders stay above it.
-    if (seat?.dir === 'up') {
+    if (seat?.group === 'arcade') {
+      for (const dx of [-6,5]) {
+        officeArt.rect(ctx,18+dx,feet-19,2,6,appearance.top);
+        officeArt.rect(ctx,18+dx,feet-21+(frame%2),2,3,appearance.skin);
+      }
+    } else if (seat?.dir === 'up' && seat.group) {
+      const sofa = seat.group === 'sofa';
+      const { front } = art.furnitureSprites(sofa ? 'sofa' : 'cafe_chair', 'up');
+      if (front) {
+        if (sofa) {
+          ctx.beginPath();
+          ctx.rect(10,0,16,43);
+          ctx.clip();
+        }
+        sprite(ctx,front,sofa ? 18 + 72 - seat.x : 18,feet+2);
+      }
+    } else if (seat?.dir === 'up') {
       const { front } = chair(seat, agent);
       chairBack(ctx, front, 18, feet, seat);
     }
