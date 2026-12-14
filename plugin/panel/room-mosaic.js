@@ -33,6 +33,10 @@ const officeRoomMosaic = (() => {
     return { x: p.x - side, y: p.y - top, w: p.w + 2 * side, h: p.h + top + 2 / 16 };
   }
 
+  function needsPlantGap(piece) {
+    return piece.assento || piece.tipo.includes('desk') || piece.tipo.includes('table');
+  }
+
   function transform(module, turns, mirror) {
     let { w, h, peças } = module;
     if (!peças.every(p => freeTurn.has(p.tipo))) turns = 0;
@@ -301,6 +305,10 @@ const officeRoomMosaic = (() => {
 
         const bounds = (rug ? [...pieces, rug] : pieces).filter(p => !p.parede).map(visualBounds);
         if (bounds.some(a => occupiedArt.some(b => overlap(a, b)) || obstacles.some(b => overlap(a, b)))) continue;
+        if (plants.some(plant => {
+          const neighbors = plant.module === undefined ? elements : pieces;
+          return neighbors.some(p => needsPlantGap(p) && overlap(visualBounds(plant), visualBounds(p), 0.5));
+        })) continue;
         const newPlants = [];
         for (const piece of pieces.filter((item) => item.tipo === 'plant_tall')) {
           const used = new Set([...nearbyPlants(piece), ...newPlants].map((old) => old.variante));
@@ -347,6 +355,7 @@ const officeRoomMosaic = (() => {
       return false;
     }
 
+    if (config.pantryFirst) place(['K_PANTRY'], 'parede');
     if (config.conference) {
       place(['L_LONG'], 'convivência');
       if (area >= 400) place(['K_COMM'], 'convivência');
@@ -358,17 +367,23 @@ const officeRoomMosaic = (() => {
     }
 
     const chunks = config.south ? workChunks(worktrees, 1) : workChunks(worktrees, config.max);
-    for (const chunk of chunks) place(workIds(chunk.size, config.south, config.aisle === 1), 'trabalho', chunk);
+    for (const chunk of chunks) {
+      const ids = workIds(chunk.size, config.south, config.aisle === 1);
+      const singleRow = config.pantryFirst && !config.conference && ids.length > 1;
+      place(singleRow ? ids.filter(id => id.endsWith('S')) : ids, 'trabalho', chunk);
+    }
 
     const required = worktrees.reduce((sum, desk) => sum + Math.max(1, desk.count), 0);
     if (stations.length === required && !config.south) {
       // A small plant belongs to the island. Only extend its footprint when the aisle still fits.
       const islands = layout.filter(m => m.grupo === 'trabalho');
       const selected = [...islands].sort((a, b) => jitter(a.x, a.y, 17) - jitter(b.x, b.y, 17));
-      for (const island of selected.slice(0, Math.floor(islands.length / 2))) {
+      let remainingPlants = Math.floor(islands.length / 2);
+      for (const island of selected) {
+        if (!remainingPlants) break;
         const module = layout.indexOf(island);
         const desk = elements.find(p => p.module === module && p.station !== undefined && !p.assento);
-        for (const x of [island.x - 1, island.x + island.w]) {
+        for (const x of [island.x - 2, island.x + island.w + 1]) {
           const plant = { tipo: 'plant_small', variante: 'fern', x, y: desk.y, w: 1, h: 1, rot: 0, module };
           if (elements.filter(p => p.tipo.startsWith('plant_')).length >= Math.ceil(area / 35) ||
             solid + 1 > area * target[1] || x < 0 || x >= width || reserved.some(r => overlap(r, plant, 1)) ||
@@ -380,6 +395,7 @@ const officeRoomMosaic = (() => {
             occupy(plant, 0);
             continue;
           }
+          remainingPlants--;
           reserved.push(plant);
           elements.push(plant);
           occupiedArt.push(visualBounds(plant));
@@ -388,10 +404,10 @@ const officeRoomMosaic = (() => {
         }
       }
       const support = ['D_SHELF'];
-      if (!place(['K_PANTRY'], 'parede')) place([area >= 190 ? 'K_COPA' : 'D_COFFEE'], 'parede');
+      if (!layout.some(m => m.id === 'K_PANTRY') && !place(['K_PANTRY'], 'parede')) place([area >= 190 ? 'K_COPA' : 'D_COFFEE'], 'parede');
       if (area >= 200 || worktrees.length >= 3) support.push('D_PRINT');
       for (const id of support) place([id], 'parede');
-      if (input.exclusive?.length && area < 190 && solid < area * target[0]) place(['R_FRONT'], 'parede');
+      if ((config.conference || (input.exclusive?.length && area < 190)) && solid < area * target[0]) place(['R_FRONT'], 'parede');
       place(['D_PLANTS'], 'parede');
       if (!layout.some(m => m.id === 'L_MEET' || m.id === 'L_LONG') && solid < area * target[0]) {
         if (area < 190 || !place(['L_LONG'], 'convivência')) place(['L_MEET'], 'convivência');
@@ -432,14 +448,14 @@ const officeRoomMosaic = (() => {
   function plan(input) {
     const seed = hash(input.seed);
     const area = input.width * input.height;
-    const retries = area > 600 ? 1 : input.doors.length > 1 ? 3 : 8;
+    const retries = area > 600 ? 1 : input.doors.length > 1 ? 3 : area >= 190 ? 16 : 8;
     const strategies = [
       { seed, optional: 2, aisle: 2, max: 4 },
       { seed, optional: 1, aisle: 2, max: 4 },
       ...(area >= 190 ? [{ seed, conference: true, optional: 0, aisle: 2, max: 4 }] : []),
       { seed, optional: 0, aisle: 2, max: 4 },
       ...Array.from({ length: retries }, (_, i) => ({
-        seed: seed + (i + 1) * 7919, conference: i % 2 === 1 && area >= 190, optional: 0, aisle: 2, max: 4,
+        seed: seed + (i + 1) * 7919, conference: i % 2 === 1 && area >= 190, pantryFirst: i % 4 === 3 || (area < 250 && i % 4 === 2), optional: 0, aisle: 2, max: 4,
       })),
       { seed, optional: 0, aisle: 1, max: 4 },
       { seed, optional: 0, aisle: 1, max: 2 },

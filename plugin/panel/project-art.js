@@ -102,33 +102,50 @@ const officeProjectArt = (() => {
     for (const rug of elements.filter(({ tipo }) => tipo === 'rug')) {
       art.drawRug(ctx, rug.x, rug.y, rug.w, rug.h, rug.variante, seed);
     }
-    const props = elements.filter((piece) => piece.tipo !== 'rug' && piece.station === undefined);
-    for (const piece of props) {
+    // Interactive cabinets occupy an exclusive strip outside the canvas furniture bounds.
+    const queue = [];
+    for (const piece of elements) {
+      if (piece.tipo === 'rug' || piece.station !== undefined) continue;
       if (piece.parede) {
         wallItem(ctx, piece.tipo, { x: piece.x, y: 6, w: piece.w, h: 30 }, seed);
         continue;
       }
-      const type = piece.tipo;
-      const variant = (type === 'armchair' || type === 'cafe_chair') ? piece.dir ?? piece.variante :
-        piece.variante;
-      const { base, front } = art.furnitureSprites(type, variant, 0, { seed });
-      const x = piece.x + piece.w / 2;
-      const y = piece.y + piece.h;
-      sprite(ctx, base, x, y);
-      if (front) sprite(ctx, front, x, y);
+      const variant = piece.tipo === 'armchair' || piece.tipo === 'cafe_chair' ? piece.dir ?? piece.variante : piece.variante;
+      const { base, front } = art.furnitureSprites(piece.tipo, variant, 0, { seed });
+      let x = piece.x + piece.w / 2;
+      if (piece.tipo === 'plant_tall') {
+        const bench = elements.find(p => p.module === piece.module && p.tipo === 'bench' && p.y === piece.y);
+        if (bench) {
+          // Only move the canopy into the reserved gap. The walkable grid stays integral.
+          const benchSprite = art.furnitureSprites('bench', bench.variante, 0, { seed }).base;
+          const left = bench.x + bench.w / 2 - benchSprite.ax;
+          x = piece.x < bench.x ? left - 7 - base.canvas.width + base.ax : left + benchSprite.canvas.width + 7 + base.ax;
+        }
+      }
+      queue.push({ base, front, x, y: piece.y + piece.h,
+        order: piece.assento ? seatOrder(piece.dir) : 0 });
     }
-    for (const desk of [...scene.stations].sort((a, b) => a.y - b.y)) {
+    for (const desk of scene.stations) {
+      queue.push({ desk, base: frontDesk(desk), x: desk.x, y: desk.y, order: 0 });
       const seat = desk.seat;
-      if (desk.agent && seat.dir === 'down') {
-        sprite(ctx, chair(seat, desk.agent).base, seat.x, seat.y + seat.chairOffset);
-      }
-      deskFace(ctx, frontDesk(desk), desk, desk.y);
-      if (desk.agent && seat.dir === 'up') {
-        const item = chair(seat, desk.agent);
-        sprite(ctx, item.base, seat.x, seat.y + seat.chairOffset);
-        if (item.front) chairBack(ctx, item.front, seat.x, seat.y, seat);
-      }
+      if (!desk.agent) continue;
+      const { base, front } = chair(seat, desk.agent);
+      queue.push({ seat, base, front, x: seat.x, y: seat.y + seat.chairOffset, order: seatOrder(seat.dir) });
     }
+    queue.sort((a, b) => a.y - b.y || a.order - b.order);
+    for (const item of queue) {
+      if (item.desk) deskFace(ctx, item.base, item.desk, item.y);
+      else sprite(ctx, item.base, item.x, item.y);
+    }
+    for (const { front, seat, x, y } of queue) {
+      if (!front) continue;
+      if (seat) chairBack(ctx, front, x, seat.y, seat);
+      else sprite(ctx, front, x, y);
+    }
+  }
+
+  function seatOrder(dir) {
+    return dir === 'down' ? -1 : dir === 'up' ? 1 : 0;
   }
 
   function person(item, label, look, hat, pose, time, agent, seat) {

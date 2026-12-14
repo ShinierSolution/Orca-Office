@@ -107,7 +107,11 @@ test('salas pequenas, Suporte e seis worktrees mantêm circulação e proporçõ
       const plants = r.elements.filter(p => p.tipo.startsWith('plant_'));
       assert.ok(plants.length <= Math.ceil(width*height/35));
       assert.ok(plants.filter(p => p.tipo === 'plant_tall').length <= 3);
-      if (width === 14 && seed === 'shinier') assert.deepEqual(r.stations.map(s => [s.desk.x,s.desk.y,s.chair.y]), [[3,4,3],[3,5,6]]);
+      if (width === 14 && seed === 'shinier') {
+        // The old vertical coordinates would spill into the reserved bottom rows, so keep both stations side by side.
+        assert.ok(r.layout.some(m => m.id === 'W2S'));
+        assert.deepEqual(r.stations.map(s => [s.desk.x, s.desk.y, s.chair.y]), [[7,3,4],[9,3,4]]);
+      }
       assert.ok(r.density >= .15 && r.density <= .28,label);
     }
   }
@@ -178,5 +182,24 @@ test('sem divisórias e sem invasão visual de tapetes ou móveis de outros grup
       if (a.module === b.module || a.parede || b.parede) continue;
       assert.ok(!mosaic.overlap(mosaic.visualBounds(a), b), JSON.stringify({ seed, width, a, b }));
     }
+  }
+});
+
+test('plantas mantêm a reserva do banco e oito pixels visuais até cadeiras e mesas', () => {
+  function check(pieces) {
+    for (const p of pieces.filter(p => p.tipo.startsWith('plant_'))) {
+      for (const q of pieces.filter(q => q.assento || /desk|table/.test(q.tipo))) {
+        if (q.tipo === 'bench' && p.module === q.module) {
+          continue; // The renderer sets the gap against the actual canopy, tested in project-art.test.
+        }
+        assert.ok(!mosaic.overlap(mosaic.visualBounds(p), mosaic.visualBounds(q), .5), JSON.stringify([p, q]));
+      }
+    }
+  }
+  for (const m of Object.values(catalog)) if (!m.pendente) check(m.peças);
+  for (const seed of ['office','local','shinier']) {
+    const r = mosaic.plan({ width: 22, height: 19, seed, doors: [{side:'south', pos:10, w:3}],
+      worktrees: [2,1,1,1,1,1].map((count,id) => ({count,id})) });
+    check(r.elements);
   }
 });
