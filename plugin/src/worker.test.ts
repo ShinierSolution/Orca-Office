@@ -2,17 +2,17 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { setTimeout as delay } from 'node:timers/promises'
 import * as main from './worker'
 import { archivedIndex } from './orca-cli'
-import type { OrcaWorkerApi } from 'orca/worker'
+import type { JsonValue, OrcaWorkerApi } from 'orca/worker'
 
 const isolated = {
   default: (orca: OrcaWorkerApi) => main.activateOffice(orca, async () => archivedIndex([])),
   deactivate: main.deactivate,
 }
 
-function fixture() {
+function fixture(extraStorage: Record<string, JsonValue> = {}) {
   const status = { state: 'working', unread: false, terminalCount: 2, lastActivityAt: 123 }
   return mockHost({
-    storage: { 'office.roomSlots': [['previous', -1]] },
+    storage: { 'office.roomSlots': [['previous', -1]], ...extraStorage },
     results: {
       'project.list': { projects: [{ id: 'p', name: 'Projeto', kind: 'git', path: '/p', hostId: 'local' }, { id: 'q', name: 'Outro', kind: 'git', path: '/q', hostId: 'local' }], truncated: false },
       'workspace.list': { workspaces: [
@@ -278,4 +278,94 @@ test('T22 usa sessão Orca do terminal e respeita o limite compartilhado com aju
     assert.deepEqual(state.agents.find(a => a.id === 'agent')?.awaiting, { question: 'Posso?' })
     assert.deepEqual(reads, ['c0','c1','c2','c3','c4','cli'])
   } finally { await worker.deactivate() }
+})
+
+test('carrega office.agentNames.v1 do armazenamento e injeta customName no snapshot', async () => {
+  const host = fixture({ 'office.agentNames.v1': { 'sess-1': 'Arquiteto', agent: 'Executor' } })
+  host.respond('agents.list', ({ workspaceId }: { workspaceId: string }) => ({
+    agents: workspaceId === 'w' ? [
+      { terminalId: 'agent', title: 'Codex', agent: 'codex', state: 'working', stateStartedAt: 123 },
+      { terminalId: null, sessionId: 'sess-1', title: 'Chat original', agent: 'claude', state: 'working', stateStartedAt: 123 },
+    ] : [],
+  }))
+  const worker = await mountWorker(isolated, { host })
+  try {
+    const state = await worker.request('office.snapshot')
+    const term = state.agents.find((a) => a.id === 'agent')
+    const chat = state.agents.find((a) => a.id === 'sess-1')
+    assert.equal(term?.customName, 'Executor')
+    assert.equal(chat?.customName, 'Arquiteto')
+  } finally {
+    await worker.deactivate()
+  }
+})
+
+test('office.agentName.set persiste, publica office.state, limpa e rejeita inválidos', async () => {
+  const host = fixture()
+  host.respond('agents.list', ({ workspaceId }: { workspaceId: string }) => ({
+    agents: workspaceId === 'w' ? [
+      { terminalId: null, sessionId: 'sess-rename', title: 'Título do chat', agent: 'claude', state: 'working', stateStartedAt: 123 },
+    ] : [],
+  }))
+  const worker = await mountWorker(isolated, { host })
+  try {
+    await worker.request('office.snapshot')
+    const initialPosts = worker.posts.length
+
+    const setRes = await worker.request('office.agentName.set', {
+      agentId: 'sess-rename',
+      identity: 'orca_session_id:sess-rename',
+      name: '  Revisor   Senior  ',
+    })
+    assert.deepEqual(setRes, { ok: true, key: 'sess-rename', customName: 'Revisor Senior' })
+    assert.deepEqual(host.data().storage['office.agentNames.v1'], { 'sess-rename': 'Revisor Senior' })
+    assert.ok(worker.posts.length > initialPosts)
+    const lastState = worker.posts.at(-1)?.payload as { agents: { id: string; customName?: string }[] }
+    assert.equal(lastState.agents[0]?.customName, 'Revisor Senior')
+
+    const clearEmpty = await worker.request('office.agentName.set', { agentId: 'sess-rename', name: '   ' })
+    assert.deepEqual(clearEmpty, { ok: true, key: 'sess-rename' })
+    assert.equal(host.data().storage['office.agentNames.v1'], undefined)
+    const afterEmpty = await worker.request('office.snapshot')
+    assert.equal(afterEmpty.agents[0]?.customName, undefined)
+
+    await worker.request('office.agentName.set', { agentId: 'sess-rename', name: 'Temporário' })
+    const clearNull = await worker.request('office.agentName.set', { agentId: 'sess-rename', name: null })
+    assert.deepEqual(clearNull, { ok: true, key: 'sess-rename' })
+    assert.equal((await worker.request('office.snapshot')).agents[0]?.customName, undefined)
+
+    assert.deepEqual(await worker.request('office.agentName.set', { agentId: '   ', name: 'X' }), { ok: false })
+    assert.deepEqual(await worker.request('office.agentName.set', { agentId: 'sess-rename', name: 123 as unknown as string }), { ok: false })
+  } finally {
+    await worker.deactivate()
+  }
+})
+
+test('office.agentName.set preserva nome em memória na falha de gravação e salva no próximo scan', async () => {
+  const host = fixture()
+  let failSave = true
+  let saved: unknown
+  host.respond('storage.set', (params: { key: string; value: unknown }) => {
+    if (params.key === 'office.agentNames.v1') {
+      if (failSave) throw new Error('falha passageira')
+      saved = params.value
+    }
+    return { ok: true }
+  })
+  const worker = await mountWorker(isolated, { host })
+  try {
+    await worker.request('office.snapshot')
+    const res = await worker.request('office.agentName.set', { agentId: 'agent', name: 'Persistente' })
+    assert.deepEqual(res, { ok: true, key: 'agent', customName: 'Persistente' })
+    assert.equal(saved, undefined)
+    const duringFailure = await worker.request('office.snapshot')
+    assert.equal(duringFailure.agents[0]?.customName, 'Persistente')
+
+    failSave = false
+    const recovered = await worker.request('office.snapshot')
+    assert.equal(recovered.agents[0]?.customName, 'Persistente')
+    assert.deepEqual(saved, { agent: 'Persistente' })
+  } finally {
+    await worker.deactivate()
+  }
 })

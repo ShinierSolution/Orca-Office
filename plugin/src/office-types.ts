@@ -13,6 +13,7 @@ export interface OfficeAgent {
   deskId: string;        // = OfficeDesk.id (workspaceId)
   provider: string;      // 'claude' | 'codex' | 'antigravity' | ...
   title?: string;
+  customName?: string;
   state: AgentState;
   stateSince?: number;   // epoch ms da transição reportada pelo Orca
   skillHash?: string;    // SHA-256 do conteúdo observado de SKILL.md

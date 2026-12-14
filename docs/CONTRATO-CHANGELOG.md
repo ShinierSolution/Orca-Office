@@ -9,3 +9,5 @@ T8 adiciona a forma derivada `OfficeApartment` (projeto, quartos por worktree e 
 T9 adiciona `office.projectIcon({projectId})`. A resposta separada contém ícone raster ou `none: true`, com nome/cor opcionais para o fallback. O worker relaciona IDs da Host API aos IDs do catálogo e aos `sourceRepoIds`.
 
 T10 adiciona `OfficeSnapshot.layout` opcional com salas, corredores, portas e saída em tiles. A planta é gravada em `office.companyLayout.v1`. Os slots antigos fornecem a ordem de abertura durante a migração.
+
+Personalização do Office adiciona `OfficeAgent.customName?: string` (preservado com `identity` em snapshots compactados) e o RPC `office.agentName.set` (`{ agentId, identity?, name } -> { ok, key?, customName? }`), persistindo nomes fixos de agentes em `office.agentNames.v1` no armazenamento do plugin.

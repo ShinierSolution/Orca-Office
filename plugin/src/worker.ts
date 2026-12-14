@@ -14,6 +14,13 @@ import { workspaceFiles, type WorkspaceRoot } from './workspace-files'
 import { createDebugProbe } from './debug-probe'
 import { createAwaitingPoller } from './awaiting-poller'
 import { createHelperPoller, HELPER_SESSIONS_PER_CYCLE } from './helper-poller'
+import {
+  AGENT_NAMES_KEY,
+  applyAgentName,
+  loadAgentNames,
+  resolveAgentCustomName,
+  serializeAgentNames,
+} from './agent-names'
 
 const ROOM_SLOTS = 'office.roomSlots'
 const COMPANY_LAYOUT = 'office.companyLayout.v1'
@@ -169,6 +176,11 @@ export function activateOffice(
   let supportProjectId: string | undefined
   let supportDirty = false
   let supportWrites = Promise.resolve()
+  const agentNames = new Map<string, string>()
+  const agentNameEdits = new Map<string, string | null>()
+  let agentNamesDirty = false
+  let agentNamesVersion = 0
+  let agentNamesWrites = Promise.resolve()
   let knownProjects: SupportProject[] = []
   let workspaceRoots = new Map<string, WorkspaceRoot>()
   const files = workspaceFiles((id) => workspaceRoots.get(id),
@@ -185,16 +197,42 @@ export function activateOffice(
     })
     return supportWrites
   }
+
+  function saveAgentNames() {
+    const version = ++agentNamesVersion
+    agentNamesDirty = true
+    const payload = agentNames.size ? serializeAgentNames(agentNames) : undefined
+    agentNamesWrites = agentNamesWrites.catch(() => {}).then(async () => {
+      if (agentNamesVersion !== version) return
+      if (payload) await orca.storage.set(AGENT_NAMES_KEY, payload)
+      else await orca.storage.delete(AGENT_NAMES_KEY)
+      if (agentNamesVersion === version) agentNamesDirty = false
+    })
+    return agentNamesWrites
+  }
   let agentLimitWarning = false
   const getCliAgents = cachedCliAgents(readAgents, (message) => orca.log(message))
 
   async function loadSlots(): Promise<void> {
     if (slotsLoaded) return
     try {
-      const [value, geometry, support] = await Promise.all([
+      const [value, geometry, support, savedNames] = await Promise.all([
         orca.storage.get(ROOM_SLOTS), orca.storage.get(COMPANY_LAYOUT), orca.storage.get(SUPPORT_PROJECT),
+        orca.storage.get(AGENT_NAMES_KEY),
       ])
       if (typeof support === 'string') supportProjectId = support
+      const loadedNames = loadAgentNames(savedNames)
+      for (const [key, edit] of agentNameEdits) {
+        if (edit === null) loadedNames.delete(key)
+        else {
+          loadedNames.delete(key)
+          loadedNames.set(key, edit)
+        }
+      }
+      agentNames.clear()
+      for (const [key, customName] of loadedNames) agentNames.set(key, customName)
+      if (agentNameEdits.size) agentNamesDirty = true
+      agentNameEdits.clear()
       if (Array.isArray(value)) {
         for (const entry of value) {
           if (Array.isArray(entry) && typeof entry[0] === 'string' && Number.isSafeInteger(entry[1]) && entry[1] !== 0) {
@@ -244,6 +282,13 @@ export function activateOffice(
         await saveSupport(linkedProject?.id)
       } catch {
         orca.log('O vínculo do Suporte será salvo novamente no próximo scan.')
+      }
+    }
+    if (slotsLoaded && agentNamesDirty) {
+      try {
+        await saveAgentNames()
+      } catch {
+        orca.log('Os nomes fixos dos agentes serão salvos novamente no próximo scan.')
       }
     }
     const workspaces = workspaceResult.value.workspaces.filter((workspace) =>
@@ -434,6 +479,8 @@ export function activateOffice(
       agent.helpers = helperPoller.get(row)
       const awaiting = awaitingPoller.get(row)
       if (awaiting) agent.awaiting = awaiting
+      const customName = resolveAgentCustomName(agentNames, agent)
+      if (customName) agent.customName = customName
     })
     const activeAgents = new Set(visibleAgents.map((agent) => agent.id))
     for (const id of stableAgents.keys()) if (!activeAgents.has(id)) stableAgents.delete(id)
@@ -500,6 +547,38 @@ export function activateOffice(
     if (inFlight) await inFlight
     await refresh()
     return { ok: true }
+  })
+  orca.panels.handle('office.agentName.set', async (input) => {
+    if (!input || typeof input !== 'object' || typeof input.agentId !== 'string' ||
+        !input.agentId.trim() || (input.name !== null && typeof input.name !== 'string') ||
+        (input.identity !== undefined && typeof input.identity !== 'string')) {
+      return { ok: false }
+    }
+    await loadSlots()
+    const rawId = input.agentId.trim()
+    const inputIdentity = input.identity?.trim()
+    const matched = current?.agents.find((candidate) =>
+      candidate.id === rawId || candidate.identity === rawId ||
+      (inputIdentity && (candidate.identity === inputIdentity || candidate.id === inputIdentity)))
+    const identity = inputIdentity || matched?.identity
+    const { key, customName } = applyAgentName(agentNames, { agentId: rawId, identity, name: input.name })
+    if (!slotsLoaded) {
+      const alias = sessionKey(rawId)
+      if (alias !== key) agentNameEdits.set(alias, null)
+      agentNameEdits.set(key, customName ?? null)
+    }
+    if (slotsLoaded) {
+      try {
+        await saveAgentNames()
+      } catch {
+        orca.log('Nome do agente mantido em memória. O próximo scan tentará salvar novamente.')
+      }
+    } else {
+      agentNamesDirty = true
+    }
+    if (inFlight) await inFlight.catch(() => undefined)
+    await refresh().catch(() => undefined)
+    return { ok: true, key, ...(customName ? { customName } : {}) }
   })
   orca.panels.handle('office.focus', async (input) => {
     if (!input || typeof input !== 'object') return { ok: false }

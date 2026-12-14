@@ -11,6 +11,10 @@ declare module 'orca' {
     'office.projectIcon': { input: { projectId: string }; output: OfficeProjectIcon }
     'office.snapshot': { output: OfficeSnapshot }
     'office.focus': { input: { deskId?: string; agentId?: string }; output: { ok: boolean; chatFallback?: true } }
+    'office.agentName.set': {
+      input: { agentId: string; identity?: string; name: string | null }
+      output: { ok: boolean; key?: string; customName?: string }
+    }
   }
   interface PluginPanelEvents {
     'office.state': OfficeSnapshot
