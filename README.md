@@ -2,6 +2,53 @@
 
 Painel local do Orca que mostra projetos como salas, worktrees como mesas e agentes e bots como personagens. A demonstração offline abre em [plugin/panel/index.html](plugin/panel/index.html).
 
+> Todas as imagens abaixo vêm do **modo de demonstração**, com projetos e agentes fictícios.
+
+![Visão geral do escritório](docs/screens/readme-visao-geral-mock.png)
+
+## O que já funciona
+
+### Escritório
+- **Cada projeto do Orca vira uma sala** e **cada worktree vira uma estação de trabalho**. As salas ficam ligadas por corredores, e o mapa se reorganiza quando projetos abrem ou fecham.
+- **Cenários montados por módulos**, com a arte do Habblaud recolorida na marca Shinier: ilhas de mesas, estações em pares, copa, plantas, bancos e tapetes. A decoração é sempre a mesma para a mesma sala e respeita regras de bom senso: nada encavalado, nada cobrindo portas, no máximo uma planta por ilha.
+- **Arquivos na parede direita:** cada pasta do projeto vira um arquivo de gavetas. Clicar abre a pasta e os arquivos no Orca; "Mais…" só aparece quando não cabem todos.
+- **Navegação:** arrastar move a visão (sem selecionar texto sem querer), zoom com os botões ou a roda do mouse, "Centralizar", "Visão geral" e minimapa no canto.
+
+![Sala de projeto com agentes e corujas](docs/screens/readme-sala-projeto-mock.png)
+
+### Agentes como personagens
+- **Cada agente (Claude, Codex, Grok, Antigravity…) é um personagem** sentado na estação da sua worktree. O nome mostrado é o início do título do chat.
+- **Estados visíveis:** trabalhando (tela do computador acesa), ocioso (fica na mesa e, depois de 3 minutos, vai dormir no apartamento) e aguardando você (vai para a Sala do Chefe).
+- **Aguardando resposta:** quando o agente termina a vez com uma pergunta, ele vai para a Sala do Chefe e mostra a pergunta numa dica. Volta para a mesa assim que começa a processar a resposta.
+- **Estagiários:** cada subagente aberto pelo agente aparece como um mini-personagem com a mesma camiseta, que vai até os arquivos e some quando termina.
+- **Corujas:** cada comando em segundo plano aparece como uma coruja voando em volta da mesa. Ela some quando o comando termina.
+- **Bots** circulam entre as estações.
+- **Clicar** num personagem ou estação foca o terminal ou abre a worktree no Orca.
+
+![Estações de trabalho de uma sala grande](docs/screens/readme-estacoes-mock.png)
+
+### Sala do Chefe interativa
+Planta fixa com o Chefe no centro. Quem está aguardando você ocupa os lugares **por ordem de chegada**, e a fila anda quando alguém sai:
+
+1. 4 cadeiras em frente à mesa do Chefe;
+2. sinuca (2 jogando nas pontas, 2 de taco na mão);
+3. sofá e poltronas vendo TV (a TV só acende com alguém sentado);
+4. mesa de reunião com 6 lugares;
+5. estantes de leitura;
+6. 3 fliperamas, com passagem entre eles;
+7. fila perto da saída, sem limite.
+
+![Sala do Chefe com 30 agentes aguardando](docs/screens/readme-sala-do-chefe-mock.png)
+
+![Sinuca original em pixel art](docs/screens/readme-sinuca-galeria.png)
+
+### Suporte, apartamentos e personalização
+- **Sala de Suporte** ligada a um projeto do Orca (menu "Vincular a outro projeto…"), com atalhos para refazer o Chefe, pedir mudança no plugin e gerar chapéus.
+- **Apartamentos** na barra lateral: um por projeto, um quarto por worktree e uma cama por agente. Clicar abre a worktree.
+- **Chapéus por skill:** descritores 16×16 importados como JSON, com prévia e aprovação antes de salvar.
+- **Prévia do Chefe:** escolha de até 4 fotos que ficam só no armazenamento local do plugin. A geração ainda é simulada.
+- **Item na barra de status** do Orca para abrir o painel.
+
 ## Requisitos
 - Orca >= 1.4.309 (Host API 1.10, `manifestVersion: 2`).
 - `git` e a CLI `orca` no PATH. Para clonar o repositório privado, `gh auth login` ou chave SSH.
@@ -63,3 +110,15 @@ node scripts/check-privacy.mjs
 ```
 
 Ele falha se achar caminhos locais, e-mails, ids do Orca, imagens embutidas, segredos ou os nomes reais dos seus projetos (lidos com `orca project list`).
+
+## Próximas sprints
+
+1. **Modo de edição** — lápis no canto da sala para mover e girar móveis, trocar arquivos de lugar e mudar o piso, salvando por sala no armazenamento do plugin. Regras: móvel nunca cobre porta e cada estação mantém o espaço da cadeira.
+2. **Pisos, paredes e catálogo** — tipos de piso por sala (mármore, madeira, carpete, xadrez, cimento queimado), paredes e uma biblioteca de móveis.
+3. **Sprites novos** — os módulos do catálogo que ainda não têm arte: console de videogame, mesa de pé, quadro kanban, módulos laterais e outros.
+4. **Chefe a partir de fotos** — até 4 fotos suas viram o personagem do Chefe. As fotos ficam só na sua máquina, e um aviso diz qual serviço vai recebê-las antes de qualquer envio.
+5. **Chapéus por skill** — revisar a geração e a aprovação e completar os scripts de aplicar e voltar.
+6. **Abas no computador da mesa** — clicar no computador de uma estação lista as abas daquela worktree. Depende de uma API do Orca para listar abas de documentos.
+7. **Focar um chat específico** — clicar no personagem abre exatamente o chat dele. Depende de uma API do Orca para focar um chat por id.
+8. **Aguardando para todos os provedores** — hoje a ida à Sala do Chefe usa o histórico do chat. Alguns provedores (como o Grok) aparecem como "concluído" em vez de "aguardando" e ainda não vão para lá.
+9. **Polimento** — aviso transitório de worktrees arquivadas, gavetas dos arquivos com visual próprio e ajustes finos de desempenho em salas muito grandes.
