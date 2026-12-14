@@ -130,3 +130,22 @@ test('monitores: até 24 itens (todas as corujas)', () => {
   const many = Array.from({ length: 30 }, (_, i) => sys(`Started background command "cmd ${i}"`))
   assert.equal(extractHelpers(many).monitors.length, 24)
 })
+
+test('coruja segue na mesa após done até terminar o comando', async () => {
+  let active = true
+  const r = rig(async () => history(active ? 'Started background command "Build"' : 'Background command "Build" completed'))
+  const done = claude('s', 'done')
+  for (const state of ['working', 'done', 'done']) {
+    r.poller.update([claude('s', state)])
+    await r.poller.idle()
+    r.advance(2000)
+  }
+  assert.equal(r.calls.length, 2)
+  assert.equal(r.poller.get(done).monitors.length, 1)
+  active = false
+  r.advance(2000)
+  r.poller.update([done])
+  await r.poller.idle()
+  assert.equal(r.poller.get(done).monitors.length, 0)
+  assert.equal(r.calls.length, 3)
+})

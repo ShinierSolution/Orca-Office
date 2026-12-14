@@ -1,6 +1,6 @@
 // T16b: lê o histórico dos chats Claude em trabalho e mantém, por sessão, os subagentes (estagiários) e
 // comandos em segundo plano (corujas) ativos. Regras: TTL de 4 s por sessão, no máximo 6 leituras por ciclo,
-// só chats Claude `working`; falha mantém o último valor por um TTL; monitor com mais de 30 min some.
+// chats Claude em trabalho ou com ajudantes ativos; falha mantém o último valor por um TTL; monitor com mais de 30 min some.
 import { createHash } from 'node:crypto'
 import { extractHelpers } from './agent-helpers'
 import type { AgentHelpers } from './office-types'
@@ -26,7 +26,6 @@ export function supportsHelpers(agent: Pick<HelperCandidate, 'kind' | 'provider'
   return agent.kind === 'chat' && agent.provider.trim().toLowerCase() === 'claude'
 }
 
-const eligible = (agent: HelperCandidate) => supportsHelpers(agent) && agent.state === 'working'
 
 function stableIds<T extends { description: string }>(prefix: string, items: T[]): { id: string; description: string }[] {
   const seen = new Map<string, number>()
@@ -50,6 +49,11 @@ export function createHelperPoller(options: {
   let running: Promise<void> | undefined
   let latest: HelperCandidate[] = []
 
+  function eligible(agent: HelperCandidate) {
+    const value = cache.get(agent.session)?.value
+    return supportsHelpers(agent) && (agent.state === 'working' || !!value?.monitors.length || (agent.state === 'done' && !!value?.subagents.length))
+  }
+
   function evaluate(session: string, entries: unknown, at: number): AgentHelpers {
     const raw = extractHelpers(entries, 'claude')
     if (!raw.reliable) return raw
@@ -65,13 +69,16 @@ export function createHelperPoller(options: {
     }
   }
 
-  async function cycle(candidates: HelperCandidate[]): Promise<void> {
+  function select(candidates: HelperCandidate[]) {
     const at = now()
-    const due = candidates.filter((agent) => {
+    return candidates.filter((agent) => {
       const entry = cache.get(agent.session)
       return !entry || at - entry.checkedAt >= HELPER_TTL_MS
     }).sort((a, b) => (cache.get(a.session)?.checkedAt ?? -Infinity) - (cache.get(b.session)?.checkedAt ?? -Infinity))
       .slice(0, HELPER_SESSIONS_PER_CYCLE)
+  }
+
+  async function cycle(due: HelperCandidate[]): Promise<void> {
     let changed = false
     // Uma leitura por vez: cada uma abre um processo do CLI.
     for (const agent of due) {
@@ -92,20 +99,29 @@ export function createHelperPoller(options: {
   }
 
   return {
-    update(agents: HelperCandidate[]): void {
+    update(agents: HelperCandidate[]): number {
       latest = agents
       const sessions = new Set(agents.map((agent) => agent.session))
       for (const session of firstSeen.keys()) if (!sessions.has(session)) firstSeen.delete(session)
       const working = new Set(agents.filter(eligible).map((agent) => agent.session))
       for (const session of cache.keys()) if (!working.has(session)) cache.delete(session)
-      if (running) return
-      const candidates = agents.filter(eligible)
-      if (!candidates.length) return
+      if (running) return HELPER_SESSIONS_PER_CYCLE
+      const candidates = select(agents.filter(eligible))
+      if (!candidates.length) return 0
       running = cycle(candidates).catch(() => undefined).finally(() => { running = undefined })
+      return candidates.length
+    },
+    observe(session: string, entries: unknown) {
+      if (!latest.some(a => a.session === session && supportsHelpers(a) && a.state !== 'working')) return
+      const value = evaluate(session, entries, now())
+      const prior = cache.get(session)?.value
+      if (!prior && !value.monitors.length && !value.subagents.length) return
+      cache.set(session, { value, checkedAt: now(), failures: 0 })
+      if (JSON.stringify(prior) !== JSON.stringify(value)) options.onChange()
     },
     get(agent: HelperCandidate): AgentHelpers {
       if (!supportsHelpers(agent)) return UNRELIABLE
-      if (agent.state !== 'working' || !latest.some((row) => row.session === agent.session && eligible(row))) return EMPTY
+      if (!latest.some((row) => row.session === agent.session && eligible(row))) return EMPTY
       return cache.get(agent.session)?.value ?? EMPTY
     },
     idle(): Promise<void> {

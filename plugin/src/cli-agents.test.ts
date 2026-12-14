@@ -140,3 +140,11 @@ test('prefixos compartilhados ficam sem pareamento quando o horário não distin
   assert.equal(distinct.matches.get('host0')?.id, 'cli1')
   assert.equal(distinct.matches.get('host1')?.id, 'cli0')
 })
+
+test('sem carimbo de atividade, renovar a lista não simula atividade nova', async () => {
+  let now = 1000
+  const get = cachedCliAgents(async () => ({ agents: [{ ...old, updatedAt: undefined }] }), () => {}, () => now)
+  const first = (await get()).agents[0]!
+  now += 5000
+  assert.equal((await get()).agents[0]!.updatedAt, first.updatedAt)
+})

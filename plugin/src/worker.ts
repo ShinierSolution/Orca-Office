@@ -12,7 +12,8 @@ import { AGENT_LIMIT, cachedCliAgents, listCliAgents, sessionKey, supplementalAg
 import { selectSupportProject, type SupportProject } from './support-project'
 import { workspaceFiles, type WorkspaceRoot } from './workspace-files'
 import { createDebugProbe } from './debug-probe'
-import { createHelperPoller } from './helper-poller'
+import { createAwaitingPoller } from './awaiting-poller'
+import { createHelperPoller, HELPER_SESSIONS_PER_CYCLE } from './helper-poller'
 
 const ROOM_SLOTS = 'office.roomSlots'
 const COMPANY_LAYOUT = 'office.companyLayout.v1'
@@ -108,9 +109,26 @@ export function activateOffice(
   readHistory: (session: string) => Promise<unknown> = async () => ({ entries: [] }),
 ): void {
   let active = true
+  // Serializa os processos do CLI também quando uma atualização chega no meio do ciclo.
+  let historyQueue = Promise.resolve()
+  function queuedHistory(session: string) {
+    const result = historyQueue.then(() => readHistory(session))
+    historyQueue = result.then(() => {}, () => {})
+    return result
+  }
   const helperPoller = createHelperPoller({
-    read: readHistory,
+    read: queuedHistory,
     log: (message) => orca.log(message),
+    onChange: () => { if (active) schedule() },
+  })
+  const awaitingPoller = createAwaitingPoller({
+    async read(session) {
+      await helperPoller.idle()
+      const result = await queuedHistory(session) as { entries?: unknown }
+      if (Array.isArray(result?.entries)) helperPoller.observe(session, result.entries)
+      return result
+    },
+    log: message => orca.log(message),
     onChange: () => { if (active) schedule() },
   })
   const probe = createDebugProbe(orca.storage)
@@ -396,12 +414,27 @@ export function activateOffice(
     }
     // O histórico só é lido pelo orca_session_id do CLI; o sessionId da Host API é o id do provedor.
     // Usa o pareamento já feito com a lista do CLI; agentes vindos só do CLI já têm esse id.
-    const orcaSession = (agent: OfficeAgent) => matches.get(agent.id)?.id ??
-      (additions.some((row) => row.id === agent.id) ? agent.id : sessionKey(agent.identity ?? agent.id))
-    const helperRows = visibleAgents.map((agent) => ({ id: agent.id, session: orcaSession(agent),
-      kind: agent.kind, provider: agent.provider, state: agent.state }))
-    helperPoller.update(helperRows)
-    visibleAgents.forEach((agent, index) => { agent.helpers = helperPoller.get(helperRows[index]!) })
+    const helperRows = visibleAgents.map(agent => {
+      const identity = sessionKey(agent.identity ?? agent.id)
+      let match = matches.get(agent.id) ?? cliAgents.find(a => a.kind === agent.kind &&
+        a.deskId === agent.deskId && (a.id === identity || a.id === agent.id))
+      if (!match && agent.kind === 'terminal') {
+        const sameGroup = (a: { kind?: string; deskId: string; provider: string }) =>
+          a.kind === 'terminal' && a.deskId === agent.deskId && a.provider.toLowerCase() === agent.provider.toLowerCase()
+        const possible = cliAgents.filter(sameGroup)
+        if (possible.length === 1 && visibleAgents.filter(sameGroup).length === 1) match = possible[0]
+      }
+      return { id: agent.id, session: match?.id ?? identity, kind: agent.kind, provider: agent.provider,
+        state: agent.state, stateSince: agent.stateSince, updatedAt: match?.updatedAt ?? agent.screenAt }
+    })
+    const used = helperPoller.update(helperRows)
+    awaitingPoller.update(helperRows, HELPER_SESSIONS_PER_CYCLE - used)
+    visibleAgents.forEach((agent, index) => {
+      const row = helperRows[index]!
+      agent.helpers = helperPoller.get(row)
+      const awaiting = awaitingPoller.get(row)
+      if (awaiting) agent.awaiting = awaiting
+    })
     const activeAgents = new Set(visibleAgents.map((agent) => agent.id))
     for (const id of stableAgents.keys()) if (!activeAgents.has(id)) stableAgents.delete(id)
     focusIds = terminalsByAgent

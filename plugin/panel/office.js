@@ -692,7 +692,8 @@ function drawActors(time, seconds) {
     const item = actor(id, true, disposition.location === 'apartment' ? position : target);
     // Mostra o título com que o chat foi aberto (cortado com …); o nome do provedor só entra sem título.
     const display = displayTitle(agent);
-    const description = [label, stateNames[agent.state], agent.tool].filter(Boolean).join(' · ');
+    const description = agent.awaiting ? `Aguardando você: ${agent.awaiting.question}`
+      : [label, stateNames[agent.state], agent.tool].filter(Boolean).join(' · ');
     if (item.description !== description) {
       item.node.title = description;
       item.node.setAttribute('aria-label', description);

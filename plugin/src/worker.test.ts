@@ -253,3 +253,29 @@ test('T16b: lê o histórico pelo orca_session_id do CLI quando o id da Host API
     await worker.deactivate()
   }
 })
+
+test('T22 usa sessão Orca do terminal e respeita o limite compartilhado com ajudantes', async () => {
+  const host = fixture()
+  const chats = Array.from({ length: 5 }, (_, i) => ({ terminalId: null, title: 'Chat', sessionId: 'c' + i, agent: 'claude', state: 'working', stateStartedAt: 1 }))
+  host.respond('agents.list', ({ workspaceId }: { workspaceId: string }) => ({
+    agents: workspaceId === 'w' ? [...chats, { terminalId: 'agent', title: 'Terminal', sessionId: 'provider', agent: 'codex', state: 'done', stateStartedAt: 1 }] : [],
+  }))
+  const reads: string[] = []
+  const worker = await mountWorker({ ...isolated,
+    default: (orca: OrcaWorkerApi) => main.activateOffice(orca, async () => archivedIndex([]), undefined,
+      async () => ({ agents: [{ orcaSessionId: 'cli', kind: 'terminal', worktreeId: 'w', agent: 'codex', state: 'done', updatedAt: 1 }] }),
+      async session => {
+        reads.push(session)
+        return { entries: [{ kind: 'message', role: 'assistant', text: 'Posso?' }] }
+      }),
+  }, { host })
+  try {
+    let state = await worker.request('office.snapshot')
+    for (let i = 0; i < 20 && !state.agents.some(a => a.awaiting); i++) {
+      await delay(25)
+      state = await worker.request('office.snapshot')
+    }
+    assert.deepEqual(state.agents.find(a => a.id === 'agent')?.awaiting, { question: 'Posso?' })
+    assert.deepEqual(reads, ['c0','c1','c2','c3','c4','cli'])
+  } finally { await worker.deactivate() }
+})

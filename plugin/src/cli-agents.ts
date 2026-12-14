@@ -39,15 +39,16 @@ export function cachedCliAgents(load: () => Promise<unknown>, log: (message: str
       try {
         const output = await Promise.resolve().then(load) as { agents?: unknown; truncated?: boolean }
         if (!Array.isArray(output?.agents)) throw new Error('Lista indisponível.')
+        const previousActivity = new Map(current.agents.map(a => [a.id, a.updatedAt]))
         const agents: CliAgent[] = []
         for (const row of output.agents) {
-          if (!row || row.kind !== 'chat' || typeof row.orcaSessionId !== 'string' || typeof row.worktreeId !== 'string') continue
+          if (!row || (row.kind !== 'chat' && row.kind !== 'terminal') || typeof row.orcaSessionId !== 'string' || typeof row.worktreeId !== 'string') continue
           const id = sessionKey(row.orcaSessionId)
           if (!id || !row.worktreeId) continue
           const state = row.state === 'working' || row.state === 'waiting' || row.state === 'blocked' || row.state === 'done'
             ? row.state : row.state === 'idle' ? 'idle' : undefined
           if (!state) continue
-          const updatedAt = readTimestamp(row.updatedAt) ?? now()
+          const updatedAt = readTimestamp(row.updatedAt) ?? readTimestamp(row.stateStartedAt) ?? previousActivity.get(id) ?? now()
           const since = readTimestamp(row.stateStartedAt) ?? updatedAt
           agents.push({ id, deskId: row.worktreeId, kind: row.kind, state, since, updatedAt,
             provider: typeof row.agent === 'string' ? row.agent.slice(0, 80) : 'agent',

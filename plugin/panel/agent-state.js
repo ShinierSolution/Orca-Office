@@ -2,7 +2,7 @@
 
 globalThis.officeAgentState = Object.freeze({
   next(previous, agent, now, observedAt) {
-    if (agent.state === 'waiting' || agent.state === 'blocked') return { location: 'chief' };
+    if (agent.awaiting || agent.state === 'waiting' || agent.state === 'blocked') return { location: 'chief' };
     if (agent.state !== 'idle' && agent.state !== 'done') return { location: 'desk' };
     // Idle and done are one continuous rest period. Later snapshots can refine
     // its starting point backwards, but cannot undo an apartment transition.

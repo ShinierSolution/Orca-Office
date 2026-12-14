@@ -1,3 +1,4 @@
+import type { Awaiting } from './awaiting'
 import type { CompanyLayout } from '../panel/layout.js'
 
 // Contrato worker -> painel. Fonte única da verdade. Mudou aqui? Avise o orquestrador.
@@ -20,6 +21,7 @@ export interface OfficeAgent {
   tool?: string;         // última ferramenta, para tooltip
   hat: Hat;              // skill aplicada (heurística: prompt $skill//skill, leitura de SKILL.md)
   skills: string[];
+  awaiting?: Awaiting;
   helpers?: AgentHelpers; // T16b: subagentes (estagiários) e comandos em segundo plano (corujas) ativos
 }
 // reliable:false = provedor sem o sinal (Codex, Antigravity...) ou leitura indisponível: o painel não desenha bonecos.
