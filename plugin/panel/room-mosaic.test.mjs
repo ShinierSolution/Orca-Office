@@ -185,13 +185,13 @@ test('sem divisórias e sem invasão visual de tapetes ou móveis de outros grup
   }
 });
 
-test('plantas mantêm a reserva do banco e oito pixels visuais até cadeiras e mesas', () => {
+test('cada planta está na célula ao lado de uma mesa, banco ou poltrona', () => {
+  assert.ok(!catalog.D_READING.peças.some(p => p.assento));
   function check(pieces) {
     for (const p of pieces.filter(p => p.tipo.startsWith('plant_'))) {
-      for (const q of pieces.filter(q => q.assento || /desk|table/.test(q.tipo))) {
-        if (q.tipo === 'bench' && p.module === q.module) {
-          continue; // The renderer sets the gap against the actual canopy, tested in project-art.test.
-        }
+      assert.ok(pieces.some(q => p.module === q.module && ['desk','desk_back','armchair','bench'].includes(q.tipo) &&
+        p.y === q.y + q.h - 1 && (p.x + 1 === q.x || q.x + q.w === p.x)), JSON.stringify(p));
+      for (const q of pieces.filter(q => q.module !== p.module && (q.assento || /desk|table/.test(q.tipo)))) {
         assert.ok(!mosaic.overlap(mosaic.visualBounds(p), mosaic.visualBounds(q), .5), JSON.stringify([p, q]));
       }
     }

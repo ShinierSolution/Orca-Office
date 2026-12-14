@@ -446,23 +446,43 @@ function zoom(multiplier, x = viewport.clientWidth / 2, y = viewport.clientHeigh
   setCamera();
 }
 
+let suppressMapClick = false;
+viewport.addEventListener('dragstart', event => event.preventDefault());
 viewport.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || event.target.closest('button, #minimap')) return;
+  if (event.button !== 0 || drag) return;
+  suppressMapClick = false;
+  if (event.target.closest('#minimap')) return;
+  event.preventDefault();
+  const target = event.target.closest('button') ?? viewport;
+  target.focus({ preventScroll: true });
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, cameraX: camera.x, cameraY: camera.y };
-  viewport.setPointerCapture(event.pointerId);
-  viewport.classList.add('dragging');
+  target.setPointerCapture(event.pointerId);
 });
 viewport.addEventListener('pointermove', (event) => {
   if (drag?.id !== event.pointerId) return;
-  camera.x = drag.cameraX + event.clientX - drag.x;
-  camera.y = drag.cameraY + event.clientY - drag.y;
+  const dx = event.clientX - drag.x;
+  const dy = event.clientY - drag.y;
+  if (!suppressMapClick && Math.hypot(dx, dy) < 4) return;
+  suppressMapClick = true;
+  viewport.classList.add('dragging');
+  camera.x = drag.cameraX + dx;
+  camera.y = drag.cameraY + dy;
   camera.saved = true;
   setCamera();
 });
-viewport.addEventListener('lostpointercapture', () => {
-  drag = undefined;
-  viewport.classList.remove('dragging');
-});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  viewport.addEventListener(type, event => {
+    if (drag?.id !== event.pointerId) return;
+    drag = undefined;
+    viewport.classList.remove('dragging');
+  });
+}
+viewport.addEventListener('click', event => {
+  if (suppressMapClick && event.detail !== 0) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
 viewport.addEventListener('wheel', (event) => {
   event.preventDefault();
   const bounds = viewport.getBoundingClientRect();

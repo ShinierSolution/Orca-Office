@@ -12,10 +12,12 @@ const officeRoomModules = (() => {
     p('desk_back', x, y, 2, 1, 'shinier', { station }),
     { ...seat('office_chair_front', x, y - 1, undefined, 'down'), station },
   ];
-  // The front monitor reaches 34 px above its baseline. Allow three tiles
-  // between baselines so the desk behind it (including its shadow) stays visible.
-  const frontRow = 4;
-  const pair = (x, station) => [...north(x, 1, station), ...south(x, frontRow, station + 1)];
+  // The shared worktop occupies the whole space between the two chairs.
+  const frontRow = 3;
+  const pair = (x, station) => {
+    const [desk, chair] = south(x, frontRow, station + 1);
+    return [...north(x, 1, station), { ...desk, y: frontRow - 1, h: 2 }, chair];
+  };
   const line = (n) => Array.from({ length: n }, (_, i) => south(i * 2, 0, i)).flat();
   const rug = { margem: 0.25, cor: '#9caec1' };
   function define(id, nome, w, h, peças, exigeParede = 'none', tapete = rug, grupo = 'apoio') {
@@ -41,7 +43,7 @@ const officeRoomModules = (() => {
     define('L_PINGPONG', 'Pingue-pongue', 5, 4, [p('pingpong_table', 1, 1, 3, 2)], 'none', rug, 'convivência'),
     define('L_MEET', 'Mesa de reunião', 5, 2, [p('meeting_table', 1, 0, 3, 2),
       seat('stool', 0, 0, undefined, 'right'), seat('stool', 4, 0, undefined, 'left')], 'none', rug, 'convivência'),
-    define('L_REST', 'Canto de descanso', 4, 2, [p('plant_small', 0, 0, 1, 1, 'fern'),
+    define('L_REST', 'Canto de descanso', 4, 2, [p('plant_small', 1, 0, 1, 1, 'fern'),
       seat('armchair', 2, 0, 'down', 'down'), p('floor_lamp', 3, 0)], 'corner', rug, 'convivência'),
     define('D_SHELF', 'Biblioteca', 4, 1, [p('bookshelf', 0, 0, 2), p('bookshelf', 2, 0, 2)], 'edge', null),
     define('D_PRINT', 'Impressão', 2, 1, [p('printer', 0, 0), p('trash_bin', 1, 0)], 'side', null),
@@ -54,12 +56,12 @@ const officeRoomModules = (() => {
       p('counter_sink', 2, 0), p('microwave', 3, 0), p('coffee_machine', 4, 0), p('vending_machine', 5, 0)], 'edge'),
     define('K_BISTRO', 'Bistrô', 3, 2, [p('cafe_table', 1, 1), seat('cafe_chair', 0, 1, 'right', 'right'),
       seat('cafe_chair', 2, 1, 'left', 'left')], 'none', rug, 'convivência'),
-    define('R_RECEP', 'Recepção', 6, 3, [p('reception_desk', 2, 0, 3), p('plant_tall', 0, 0, 1, 1, 'palm'),
+    define('R_RECEP', 'Recepção', 6, 3, [p('reception_desk', 2, 0, 3), p('trash_bin', 1, 0),
       ...conversation(2).map(p => ({ ...p, x: p.x + 2 }))], 'edge', rug, 'convivência'),
-    define('R_FRONT', 'Balcão de atendimento', 5, 1, [p('reception_desk', 0, 0, 3), p('plant_small', 4, 0)], 'side', null),
-    define('D_GREEN', 'Canto verde', 3, 1, [p('plant_small', 0, 0, 1, 1, 'fern'),
+    define('R_FRONT', 'Balcão de atendimento', 5, 1, [p('reception_desk', 0, 0, 3), p('trash_bin', 3, 0)], 'side', null),
+    define('D_GREEN', 'Canto verde', 3, 1, [p('plant_small', 1, 0, 1, 1, 'fern'),
       seat('armchair', 2, 0, 'down', 'down')], 'corner', null),
-    define('D_PLANTS', 'Banco de praça', 4, 1, [p('plant_tall', 0, 0), p('bench', 2, 0, 2, 1, undefined, { assento: true })], 'none', null),
+    define('D_PLANTS', 'Banco de praça', 4, 1, [p('plant_tall', 1, 0), p('bench', 2, 0, 2, 1, undefined, { assento: true })], 'none', null),
     define('L_BOARD', 'Mural kanban', 3, 2, [wall('whiteboard', 0, 3)], 'edge', null),
     define('L_LIB', 'Biblioteca', 5, 3, [p('bookshelf', 0, 0, 2), p('bookshelf', 2, 0, 2),
       ...conversation(2)], 'edge', rug, 'convivência'),
@@ -80,8 +82,8 @@ const officeRoomModules = (() => {
       p('coffee_machine', 1, 0), p('counter', 2, 0, 1, 1, 'drawers'), p('counter', 3, 0), p('fridge', 4, 0),
       ...[0, 2, 3].map((x) => seat('stool', x, 1))], 'edge'),
     define('R_WAIT', 'Sala de espera', 6, 4, [p('bench', 0, 0, 2, 1, undefined, { assento: true }),
-      p('plant_tall', 3, 0), p('water_cooler', 5, 0), ...conversation(3)], 'edge', rug, 'convivência'),
-    define('D_READING', 'Estante baixa e banqueta', 3, 1, [p('bookshelf', 0, 0, 2), seat('stool', 2, 0)], 'edge', null),
+      p('plant_tall', 2, 0), p('water_cooler', 5, 0), ...conversation(3)], 'edge', rug, 'convivência'),
+    define('D_READING', 'Estante baixa', 2, 1, [p('bookshelf', 0, 0, 2)], 'edge', null),
     define('D_WATER', 'Bebedouro', 1, 1, [p('water_cooler', 0, 0)], 'edge', null),
     ];
   const pending = {

@@ -430,3 +430,6 @@ button.desk-computer {
   color: #FEDA9B;
   font: bold 7px/9px monospace;
 }
+
+#viewport, #viewport * { -webkit-user-select: none; user-select: none; }
+#viewport img, #viewport canvas { -webkit-user-drag: none; }

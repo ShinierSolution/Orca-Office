@@ -36,7 +36,7 @@ test('cadeiras atrás do tampo saem antes dele, cadeiras da frente depois, inclu
     if (!m.assentos?.length || m.grupo === 'trabalho') continue;
     const pieces = mosaic.transform(m, 0, mirror).peças.filter(p => !p.parede);
     const calls = draw(pieces.map(p => ({ ...p, x:p.x*16, y:p.y*16, w:p.w*16, h:p.h*16 })));
-    const index = p => ['plant_tall', 'bench'].includes(p.tipo) ? calls.findIndex(c => c.type === p.tipo) : calls.findIndex(c => c.type === p.tipo && c.x === (p.x + p.w / 2)*16 && c.y === (p.y + p.h)*16);
+    const index = p => ['plant_tall', 'plant_small', 'bench'].includes(p.tipo) ? calls.findIndex(c => c.type === p.tipo) : calls.findIndex(c => c.type === p.tipo && c.x === (p.x + p.w / 2)*16 && c.y === (p.y + p.h)*16);
     for (const p of pieces) assert.ok(index(p) >= 0, m.id);
     for (const chair of pieces.filter(p => p.assento)) {
       for (const table of pieces.filter(p => /table|counter|desk/.test(p.tipo) && mosaic.overlap(p, chair, .01))) {
@@ -82,9 +82,25 @@ test('o monitor da frente não cobre nenhum pixel da mesa traseira nos pares de 
     for (const back of rear) for (let seed = 0; seed < 6; seed++) {
       const front = peças.find(p => p.tipo === 'desk' && p.x === back.x);
       const sprite = (p) => atlas.furnitureSprites(p.tipo, 'shinier', 0, { seed }).base;
-      const last = (back.y + back.h) * 16 + sprite(back).canvas.height - sprite(back).ay;
+      assert.equal(front.y, back.y + back.h);
+      const baseline = (back.y + back.h) * 16;
+      const last = art.monitor({ x: 16, y: baseline, seat: { dir: 'down' } }).top + 23 - 8;
       const first = (front.y + front.h) * 16 - sprite(front).ay;
-      assert.ok(first >= last, JSON.stringify({ id, mirror, seed, last, first }));
+      assert.equal(first, last, JSON.stringify({ id, mirror, seed, last, first }));
     }
+  }
+});
+
+test('samambaias ficam a 4–10 pixels do móvel adjacente', () => {
+  for (const type of ['desk', 'desk_back', 'armchair']) for (const side of [-1, 1]) {
+    const plant = mosaic.transform(modules.catalog.D_GREEN, 0, side > 0).peças[0];
+    const base = atlas.furnitureSprites(plant.tipo, plant.variante).base;
+    const neighbor = atlas.furnitureSprites(type, type === 'armchair' ? 'down' : 'shinier').base;
+    const [call] = draw([{ ...plant, x: 16 * plant.x, y: 0, w: 16, h: 16 }]);
+    const edge = (plant.x + (side < 0 ? 1 : 0)) * 16;
+    const half = type === 'armchair' ? 8 : 16;
+    const left = edge - side * half - neighbor.ax;
+    const gap = side < 0 ? left - (call.x - base.ax + base.canvas.width) : call.x - base.ax - left - neighbor.canvas.width;
+    assert.ok(gap >= 4 && gap <= 10, JSON.stringify({ type, side, gap }));
   }
 });

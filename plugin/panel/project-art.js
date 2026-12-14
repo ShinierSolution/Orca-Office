@@ -41,8 +41,9 @@ const officeProjectArt = (() => {
     sprite(ctx, base, desk.x, y);
   }
 
+  const rearInset = 6;
   function monitor(desk) {
-    if (desk.seat.dir === 'down') return { left: desk.x - 6, top: desk.y - 23, width: 12, height: 6 };
+    if (desk.seat.dir === 'down') return { left: desk.x - 6, top: desk.y + rearInset - 23, width: 12, height: 6 };
     const base = frontDesk(desk);
     const region = base.rects.screen;
     return {
@@ -112,11 +113,11 @@ const officeProjectArt = (() => {
       }
       const variant = piece.tipo === 'armchair' || piece.tipo === 'cafe_chair' ? piece.dir ?? piece.variante : piece.variante;
       const { base, front } = art.furnitureSprites(piece.tipo, variant, 0, { seed });
-      let x = piece.x + piece.w / 2;
+      let x = piece.x + piece.w / 2 + (piece.offsetX ?? 0);
       if (piece.tipo === 'plant_tall') {
         const bench = elements.find(p => p.module === piece.module && p.tipo === 'bench' && p.y === piece.y);
         if (bench) {
-          // Only move the canopy into the reserved gap. The walkable grid stays integral.
+          // Adjust for the actual canopy width in the reserved outer margin.
           const benchSprite = art.furnitureSprites('bench', bench.variante, 0, { seed }).base;
           const left = bench.x + bench.w / 2 - benchSprite.ax;
           x = piece.x < bench.x ? left - 7 - base.canvas.width + base.ax : left + benchSprite.canvas.width + 7 + base.ax;
@@ -134,7 +135,18 @@ const officeProjectArt = (() => {
     }
     queue.sort((a, b) => a.y - b.y || a.order - b.order);
     for (const item of queue) {
-      if (item.desk) deskFace(ctx, item.base, item.desk, item.y);
+      if (item.desk) {
+        const inset = item.desk.seat.dir === 'down' ? rearInset : 0;
+        deskFace(ctx, item.base, item.desk, item.y + inset);
+        if (item.desk.seat.dir === 'down') {
+          // Replace the rear legs with the shared surface up to the front desktop.
+          const left = item.x - 17;
+          officeArt.rect(ctx, left, item.y + inset - 8, 34, 18 - inset, '#34465a');
+          officeArt.rect(ctx, left + 1, item.y + inset - 8, 32, 18 - inset, '#FEDA9B');
+          officeArt.rect(ctx, left + 1, item.y + inset - 7, 32, 1, '#e9ba79');
+          officeArt.rect(ctx, left + 2, item.y + 4, 5, 1, '#ffe5af');
+        }
+      }
       else sprite(ctx, item.base, item.x, item.y);
     }
     for (const { front, seat, x, y } of queue) {

@@ -13,7 +13,7 @@ const officeRoomMosaic = (() => {
     return seed >>> 0;
   }
 
-  const freeTurn = new Set(['plant_small', 'plant_tall', 'trash_bin', 'floor_lamp', 'beanbag', 'stool', 'armchair', 'cafe_chair']);
+  const freeTurn = new Set(['trash_bin', 'floor_lamp', 'beanbag', 'stool', 'armchair', 'cafe_chair']);
   const usable = new Set(['whiteboard', 'bookshelf', 'binder_shelf', 'filing_cabinet', 'printer', 'fridge', 'counter',
     'counter_sink', 'microwave', 'vending_machine', 'coffee_machine', 'water_cooler']);
 
@@ -30,7 +30,7 @@ const officeRoomMosaic = (() => {
     if (p.tipo === 'rug' || p.parede) return p;
     const top = (rise[p.tipo] ?? 0) / 16;
     const side = (spread[p.tipo] ?? 0) / 16;
-    return { x: p.x - side, y: p.y - top, w: p.w + 2 * side, h: p.h + top + 2 / 16 };
+    return { x: p.x + (p.offsetX ?? 0) / 16 - side, y: p.y - top, w: p.w + 2 * side, h: p.h + top + 2 / 16 };
   }
 
   function needsPlantGap(piece) {
@@ -43,6 +43,10 @@ const officeRoomMosaic = (() => {
     peças = peças.map((piece) => mirror ? { ...piece, x: w - piece.x - piece.w,
       dir: piece.dir === 'left' ? 'right' : piece.dir === 'right' ? 'left' : piece.dir,
       rot: (360 - piece.rot) % 360 } : { ...piece });
+    for (const plant of peças.filter(p => p.tipo.startsWith('plant_'))) {
+      const neighbor = peças.find(p => ['bench', 'armchair'].includes(p.tipo) && p.y === plant.y);
+      plant.offsetX = (plant.x < neighbor.x ? -1 : 1) * (plant.tipo === 'plant_small' ? 11 : 14);
+    }
     for (let angle = 0; angle < turns; angle++) {
       peças = peças.map((piece) => ({ ...piece, x: h - piece.y - piece.h, y: piece.x, w: piece.h, h: piece.w,
         rot: 0, dir: piece.dir ? directions[(directions.indexOf(piece.dir) + 1) % 4] : undefined }));
@@ -382,11 +386,15 @@ const officeRoomMosaic = (() => {
       for (const island of selected) {
         if (!remainingPlants) break;
         const module = layout.indexOf(island);
-        const desk = elements.find(p => p.module === module && p.station !== undefined && !p.assento);
-        for (const x of [island.x - 2, island.x + island.w + 1]) {
-          const plant = { tipo: 'plant_small', variante: 'fern', x, y: desk.y, w: 1, h: 1, rot: 0, module };
+        for (const side of [-1, 1]) {
+          const x = side < 0 ? island.x - 1 : island.x + island.w;
+          const desk = elements.find(p => p.module === module && p.station !== undefined && !p.assento &&
+            (side < 0 ? p.x === x + 1 : p.x + p.w === x));
+          if (!desk || x < 1 || x >= width - 1) continue;
+          const plant = { tipo: 'plant_small', variante: 'fern', x, y: desk.y + desk.h - 1,
+            w: 1, h: 1, rot: 0, module, offsetX: side * 11 };
           if (elements.filter(p => p.tipo.startsWith('plant_')).length >= Math.ceil(area / 35) ||
-            solid + 1 > area * target[1] || x < 0 || x >= width || reserved.some(r => overlap(r, plant, 1)) ||
+            solid + 1 > area * target[1] || reserved.some(r => overlap(r, visualBounds(plant), 1)) ||
             layout.some(m => m !== island && overlap(m, plant, 2))) continue;
           if (input.exclusive?.some(r => overlap(visualBounds(plant), r))) continue;
           if (elements.some(p => p.module !== module && !p.parede && overlap(visualBounds(plant), visualBounds(p)))) continue;
