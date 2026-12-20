@@ -496,7 +496,7 @@ export function activateOffice(
         ordemDeAbertura: Math.abs(room.slot!) * 2 - Number(room.slot! < 0),
       }))
       const nextLayout = officeLayout.plan(layoutInputs, companyLayout, {
-        linkedProjectId: linkedProject?.id, supportTables: linkedProject ? Math.max(1, deskUnits.get(officeLayout.SUPPORT) ?? 0) : undefined,
+        ignoredRoomIds: [...botIds], linkedProjectId: linkedProject?.id, supportTables: linkedProject ? Math.max(1, deskUnits.get(officeLayout.SUPPORT) ?? 0) : undefined,
       })
       if (JSON.stringify(nextLayout) !== JSON.stringify(companyLayout)) {
         companyLayout = nextLayout

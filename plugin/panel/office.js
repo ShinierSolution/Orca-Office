@@ -769,11 +769,11 @@ function drawActors(time, seconds) {
     chief.dirty = true;
   }
 
-  const openDesks = [...destinations.values()].filter(({ desk }) => desk.hasOpenTabs);
   for (const bot of snapshot.bots) {
-    const round = Math.floor(time / 11000) + hash(bot.id);
-    const desk = destinations.get(bot.targetDeskId) ?? openDesks[round % openDesks.length];
-    const target = desk?.place(0) ?? { x: support.x + 30, y: support.y + 118 };
+    // O robô tem sala fixa (roomId resolvido pelo worker): nunca gira entre salas.
+    const home = bot.roomId === officeLayout.SUPPORT ? support
+      : bot.roomId && bot.roomId !== officeLayout.CHIEF ? scenes.get(bot.roomId) ?? chief : chief;
+    const target = fixedPosition(home, 'bot-stop');
     const id = `bot:${bot.id}`;
     keep.add(id);
     const item = actor(id, false, entryPoint);

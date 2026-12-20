@@ -13,7 +13,7 @@ export interface CompanyLayout {
 }
 export interface LayoutInput { id: string; mesas: number; ordemDeAbertura: number }
 declare const officeLayout: {
-  plan(input: LayoutInput[], saved?: CompanyLayout, options?: { supportTables?: number; linkedProjectId?: string }): CompanyLayout;
+  plan(input: LayoutInput[], saved?: CompanyLayout, options?: { supportTables?: number; linkedProjectId?: string; ignoredRoomIds?: string[] }): CompanyLayout;
   dimensions(mesas: number): { w: number; h: number; tier: number; columns: number };
   overlap(a: LayoutRect, b: LayoutRect, margin?: number): boolean;
   tableUnits(desks: {id: string; roomId: string}[], agents: {deskId: string}[]): Map<string, number>;

@@ -93,3 +93,25 @@ test('sala nova de cinco mesas fica compacta sem reduzir a sala legada nem alter
   assert.deepEqual(restored.rooms.find(({ id }) => id === room.id), old);
   assert.deepEqual(restored.corridors, saved.corridors);
 });
+
+test('ignoredRoomIds remove a sala fantasma salva sem mexer nas demais salas', () => {
+  const three = projects.slice(0, 3);
+  const saved = layout.plan([...three, { id: 'ghost', mesas: 1, ordemDeAbertura: 99 }]);
+  assert.ok(saved.rooms.some(({ id }) => id === 'ghost'));
+  const cleaned = layout.plan(three, saved, { ignoredRoomIds: ['ghost'] });
+  assert.equal(cleaned.rooms.some(({ id }) => id === 'ghost'), false);
+  assert.equal(cleaned.corridors.some(({ to, from }) => to === 'ghost' || from === 'ghost'), false);
+  assert.deepEqual(cleaned, layout.plan(three));
+});
+
+test('sem ignoredRoomIds a sala salva continua preservada (comportamento legado)', () => {
+  const three = projects.slice(0, 3);
+  const saved = layout.plan([...three, { id: 'ghost', mesas: 1, ordemDeAbertura: 99 }]);
+  assert.ok(layout.plan(three, saved).rooms.some(({ id }) => id === 'ghost'));
+});
+
+test('ignoredRoomIds também descarta o projeto ghost vindo da entrada', () => {
+  const three = projects.slice(0, 3);
+  const result = layout.plan([...three, { id: 'ghost', mesas: 1, ordemDeAbertura: 99 }], undefined, { ignoredRoomIds: ['ghost'] });
+  assert.deepEqual(result, layout.plan(three));
+});

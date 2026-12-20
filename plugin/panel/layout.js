@@ -170,9 +170,10 @@ const officeLayout = (() => {
 
   function plan(input, saved, options = {}) {
     const previous = saved?.version === 1 ? saved : null;
-    const existing = new Map((previous?.rooms ?? []).filter((room) => room.id !== options.linkedProjectId).map((room) => [room.id, room]));
+    const ignored = new Set(options.ignoredRoomIds ?? []);
+    const existing = new Map((previous?.rooms ?? []).filter((room) => room.id !== options.linkedProjectId && !ignored.has(room.id)).map((room) => [room.id, room]));
     const savedLinks = new Map((previous?.corridors ?? []).map((link) => [link.to, link]));
-    const projects = new Map(input.filter(({ id }) => id !== CHIEF && id !== SUPPORT && id !== options.linkedProjectId).map((entry) => [entry.id, entry]));
+    const projects = new Map(input.filter(({ id }) => id !== CHIEF && id !== SUPPORT && id !== options.linkedProjectId && !ignored.has(id)).map((entry) => [entry.id, entry]));
     for (const room of existing.values()) {
       if (room.slot > 0 && !projects.has(room.id)) projects.set(room.id, { id: room.id, mesas: room.tier, ordemDeAbertura: room.slot });
     }
