@@ -618,11 +618,11 @@ function actor(id, interactive, initial) {
   return item;
 }
 
-function move(item, target, seconds) {
-  const targetKey = `${target.x}/${target.y}/${floorKey}/${officeFileCabinets.revision()}/${furnitureRevision}`;
+function move(item, target, seconds, options) {
+  const targetKey = `${target.x}/${target.y}/${floorKey}/${officeFileCabinets.revision()}/${furnitureRevision}/${options?.avoidSeats ? 'bot' : ''}`;
   if (item.target !== targetKey) {
     item.target = targetKey;
-    item.route = [...officePath.walk([...scenes.values()], item, target, floorMap), target];
+    item.route = [...officePath.walk([...scenes.values()], item, target, floorMap, options), target];
   }
   let budget = seconds * 150;
   while (budget > 0 && item.route.length) {
@@ -773,11 +773,18 @@ function drawActors(time, seconds) {
     // O robô tem sala fixa (roomId resolvido pelo worker): nunca gira entre salas.
     const home = bot.roomId === officeLayout.SUPPORT ? support
       : bot.roomId && bot.roomId !== officeLayout.CHIEF ? scenes.get(bot.roomId) ?? chief : chief;
-    const target = fixedPosition(home, 'bot-stop');
+    // Paradas livres ao lado das cadeiras; recalculadas quando armários ou móveis mudam.
+    const stopsKey = `${officeFileCabinets.revision()}/${furnitureRevision}`;
+    if (home.botStopsKey !== stopsKey) {
+      home.botStops = officeBotNavigation.botStops(home);
+      home.botStopsKey = stopsKey;
+    }
+    const stop = officeBotNavigation.pickStop(home.botStops, bot.id, time, reducedMotion.matches);
+    const target = stop ? { x: home.x + stop.x, y: home.y + stop.y } : fixedPosition(home, 'bot-stop');
     const id = `bot:${bot.id}`;
     keep.add(id);
     const item = actor(id, false, entryPoint);
-    const moving = move(item, target, seconds * 0.65);
+    const moving = move(item, target, seconds * 0.65, { avoidSeats: true });
     item.ctx.clearRect(0, 0, 36, 43);
     officeArt.bot(item.ctx, 18, 28, moving ? Math.floor(time / 135) % 2 : 0, bot.state);
     item.label.textContent = bot.name;

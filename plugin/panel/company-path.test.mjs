@@ -80,3 +80,35 @@ test('30 rotas da porta sul preservam curvas e distâncias sem reordenar toda a 
     '387440451fb837ff77ba3ed70bc97c563c029b74f1fee237f662b19ad4ea7198');
   assert.equal(sorts,0);
 });
+
+test('avoidSeats contorna o sofá e as cadeiras; sem a opção a rota continua atravessando', () => {
+  const map = { ...layout.plan([]), tile };
+  const room = { ...scene(map.rooms[0]), projectPlan: chiefRoom.plan };
+  const seats = chiefRoom.plan.elements.filter((piece) => piece.assento || /chair/.test(piece.tipo));
+  const sofa = seats.find((piece) => piece.tipo === 'sofa');
+  // Acima e abaixo do sofá, em células livres: a rota reta passa por cima dele.
+  const above = { x: room.x + sofa.x + sofa.w / 2, y: room.y + sofa.y - 8 };
+  const below = { x: above.x, y: room.y + sofa.y + sofa.h + 12 };
+  const crosses = (start, path, box) => {
+    const points = [start, ...path];
+    for (let i = 1; i < points.length; i++) {
+      for (let step = 0; step <= 8; step++) {
+        const x = points[i - 1].x + (points[i].x - points[i - 1].x) * step / 8 - room.x;
+        const y = points[i - 1].y + (points[i].y - points[i - 1].y) * step / 8 - room.y;
+        if (x > box.x && x < box.x + box.w && y > box.y && y < box.y + box.h) return true;
+      }
+    }
+    return false;
+  };
+  assert.equal(crosses(above, officePath.indoors(room, above, below), sofa), true);
+  const around = officePath.indoors(room, above, below, { avoidSeats: true });
+  assert.ok(around.length > 0);
+  for (const seat of seats) assert.equal(crosses(above, around, seat), false, `rota pisa em ${seat.tipo}`);
+});
+
+test('indoors sem opções é idêntico a indoors com avoidSeats falso', () => {
+  const map = { ...layout.plan([]), tile };
+  const room = { ...scene(map.rooms[0]), projectPlan: chiefRoom.plan };
+  const a = { x: room.x + 40, y: room.y + 100 }, b = { x: room.x + 200, y: room.y + 150 };
+  assert.deepEqual(officePath.indoors(room, a, b), officePath.indoors(room, a, b, { avoidSeats: false }));
+});

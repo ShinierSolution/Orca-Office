@@ -71,9 +71,15 @@ globalThis.officePath = (() => {
   }
 
   // Rasteriza os retângulos uma vez por busca, inclusive armários que podem mudar.
-  function obstacles(room, columns, rows) {
+  // Peça em que alguém se senta: assentos do mosaico e a cadeira do Chefe.
+  const isSeat = (piece) => (piece.assento || /chair/.test(piece.tipo ?? '')) && !piece.parede;
+
+  // avoidSeats (robôs): bloqueia também assentos e dá uma célula de folga a todos os móveis.
+  function obstacles(room, columns, rows, avoidSeats = false) {
     const blocked = new Uint8Array(columns * rows);
+    const pad = avoidSeats ? cell : 0;
     function mark(left,top,right,bottom) {
+      left -= pad; top -= pad; right += pad; bottom += pad;
       const x = Math.max(0,Math.ceil(left/cell));
       const end = Math.min(columns,Math.ceil(right/cell));
       const stop = Math.min(rows,Math.ceil(bottom/cell));
@@ -85,6 +91,7 @@ globalThis.officePath = (() => {
     for (const boxes of [room.cabinetBlocks,room.projectPlan?.pathBlocks]) {
       for (const b of boxes ?? []) mark(b.x,b.y,b.x+b.w,b.y+b.h);
     }
+    if (avoidSeats) for (const b of room.projectPlan?.elements ?? []) if (isSeat(b)) mark(b.x,b.y,b.x+b.w,b.y+b.h);
     if (!room.projectPlan) for (const d of room.desks ?? []) {
       mark(d.x-34,d.y-9,(Math.floor((d.x+d.width/2)/cell)+1)*cell,d.y+15);
     }
@@ -92,7 +99,7 @@ globalThis.officePath = (() => {
   }
 
   // Four-way A* with a turn penalty, adapted from Habblaud's world/path/astar.ts.
-  function indoors(room, from, to) {
+  function indoors(room, from, to, options = {}) {
     const width = room.canvas.width;
     const bottom = Math.floor((room.canvas.height - 4) / cell) * cell;
     const snap = (value) => Math.round(value / cell) * cell;
@@ -103,7 +110,7 @@ globalThis.officePath = (() => {
     const columns = Math.ceil(width/cell);
     const rows = bottom/cell+1;
     const key = (x,y) => (y/cell)*columns+x/cell;
-    const blocked = obstacles(room,columns,rows);
+    const blocked = obstacles(room,columns,rows,options.avoidSeats === true);
     const best = new Float64Array(columns*rows).fill(Infinity);
     best[key(start.x,start.y)] = 0;
     const open = new Frontier();
@@ -137,7 +144,7 @@ globalThis.officePath = (() => {
     return [];
   }
 
-  function walk(rooms, from, to, map) {
+  function walk(rooms, from, to, map, options = {}) {
     if (!map) return [];
     if (from.x === to.x && from.y === to.y) return [];
     const { tile, corridors, exit } = map;
@@ -193,13 +200,22 @@ globalThis.officePath = (() => {
     for (const step of transitions.reverse()) {
       const out = portal(step.link.doors.find((door) => door.roomId === step.from), tile);
       const enter = portal(step.link.doors.find((door) => door.roomId === step.to), tile);
-      path.push(...indoors(byId.get(step.from), point, out.inner), out.inner, out.outer, enter.outer, enter.inner);
+      path.push(...indoors(byId.get(step.from), point, out.inner, options), out.inner, out.outer, enter.outer, enter.inner);
       point = enter.inner;
     }
-    path.push(...indoors(end.room, point, end.pivot ?? to));
+    path.push(...indoors(end.room, point, end.pivot ?? to, options));
     if (end.pivot) path.push(...end.path.reverse());
     return path;
   }
 
-  return { walk, portal, indoors };
+  // Grade de células bloqueadas em coordenadas locais da sala (usada para escolher paradas dos robôs).
+  function grid(room, options = {}) {
+    const width = room.canvas.width;
+    const bottom = Math.floor((room.canvas.height - 4) / cell) * cell;
+    const columns = Math.ceil(width/cell);
+    const rows = bottom/cell+1;
+    return { cell, width, bottom, columns, rows, blocked: obstacles(room, columns, rows, options.avoidSeats === true) };
+  }
+
+  return { walk, portal, indoors, grid, isSeat };
 })();
