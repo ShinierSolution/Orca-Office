@@ -67,3 +67,11 @@ test('pickStop gira pelas paradas com o tempo e fica parado com movimento reduzi
   assert.equal(seen.size, 3);
   assert.equal(botNavigation.pickStop([], 'a', 0, false), undefined);
 });
+
+test('nenhuma parada fica colada na parede norte, onde ficam as portas e o robô cobriria a passagem', () => {
+  const map = { ...layout.plan([]), tile };
+  const chief = sceneOf(map.rooms[0], { projectPlan: chiefRoom.plan });
+  for (const room of [chief, synthetic(), { x: 0, y: 0, canvas: { width: 320, height: 240 }, desks: [] }]) {
+    for (const stop of botNavigation.botStops(room)) assert.ok(stop.y >= botNavigation.MIN_STOP_Y, `parada y=${stop.y}`);
+  }
+});

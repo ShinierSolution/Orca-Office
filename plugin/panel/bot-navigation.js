@@ -8,6 +8,8 @@ const officeBotNavigation = (() => {
   const NEAR_SEAT = 12;
   const MIN_SPACING = 16;
   const MAX_STOPS = 24;
+  // Abaixo da faixa da parede norte: lá ficam as portas e o robô taparia a passagem.
+  const MIN_STOP_Y = 64;
   const CHIEF = '@chief';
 
   function hash(text) {
@@ -45,7 +47,7 @@ const officeBotNavigation = (() => {
       }
       if (component.length > main.length) main = component;
     }
-    main.sort((a, b) => a.y - b.y || a.x - b.x);
+    main = main.filter((cell) => cell.y >= MIN_STOP_Y).sort((a, b) => a.y - b.y || a.x - b.x);
     const seats = (room.projectPlan?.elements ?? []).filter(path.isSeat);
     const nearSeat = room.id !== CHIEF && seats.length > 0;
     const pool = nearSeat ? main.filter((cell) => seats.some((seat) => gap(cell, seat) <= NEAR_SEAT)) : main;
@@ -66,7 +68,7 @@ const officeBotNavigation = (() => {
     return stops[(Math.floor(time / DWELL_MS) + hash(seed)) % stops.length];
   }
 
-  return { botStops, pickStop, DWELL_MS };
+  return { botStops, pickStop, DWELL_MS, MIN_STOP_Y };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = officeBotNavigation;

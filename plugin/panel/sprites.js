@@ -203,17 +203,31 @@ const officeArt = (() => {
     if (skin && phase) label(ctx, 'z', 15, 9, '#344e68', 7);
   }
 
-  function bot(ctx, x, y, phase, state) {
+  // visual (opcional): { kind: 'image'|'emoji'|'emblem', ... } mostrado no visor; image é um HTMLImageElement já carregado.
+  function bot(ctx, x, y, phase, state, visual, image) {
     rect(ctx, x - 9, y + 6, 18, 3, '#564262');
-    rect(ctx, x - 6, y - 7, 12, 12, ink);
-    rect(ctx, x - 4, y - 5, 8, 8, mint);
-    rect(ctx, x - 3, y - 3, 6, 3, '#376979');
-    rect(ctx, x - 2, y - 2, 1, 1, '#f5f8d7');
-    rect(ctx, x + 1, y - 2, 1, 1, '#f5f8d7');
+    rect(ctx, x - 7, y - 9, 14, 14, ink);
+    if (visual?.kind === 'image' && image) {
+      rect(ctx, x - 5, y - 7, 10, 10, '#f5f8d7');
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, x - 5, y - 7, 10, 10);
+    } else if (visual?.kind === 'emblem') {
+      rect(ctx, x - 5, y - 7, 10, 10, visual.color);
+      label(ctx, visual.label, x - (visual.label.length > 1 ? 4 : 2), y - 0, '#f7effb', 10);
+    } else if (visual?.kind === 'emoji') {
+      rect(ctx, x - 5, y - 7, 10, 10, mint);
+      ctx.font = '8px sans-serif';
+      ctx.fillText(visual.emoji, x - 5, y + 1);
+    } else {
+      rect(ctx, x - 5, y - 7, 10, 10, mint);
+      rect(ctx, x - 3, y - 3, 6, 3, '#376979');
+      rect(ctx, x - 2, y - 2, 1, 1, '#f5f8d7');
+      rect(ctx, x + 1, y - 2, 1, 1, '#f5f8d7');
+    }
     rect(ctx, x - 5, y + 4, 3, 3 + phase, ink);
     rect(ctx, x + 2, y + 4, 3, 4 - phase, ink);
-    rect(ctx, x, y - 10, 1, 3, ink);
-    rect(ctx, x - 1, y - 11, 3, 2, state === 'asking' ? '#ffc76b' : '#f4a7d9');
+    rect(ctx, x, y - 12, 1, 3, ink);
+    rect(ctx, x - 1, y - 13, 3, 2, state === 'asking' ? '#ffc76b' : '#f4a7d9');
   }
 
   function cabinet(ctx) {

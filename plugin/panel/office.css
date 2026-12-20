@@ -490,7 +490,7 @@ button.desk-computer {
 #office-settings-status, #rename-agent-status { min-height: 1.2em; margin: 10px 0 0; }
 #rename-agent-dialog { width: min(380px, calc(100% - 24px)); }
 .rename-chat-note { margin: 0; font-size: 12px; color: var(--ui-text-muted, #bcb0ce); overflow-wrap: anywhere; }
-#bed-context-menu {
+#bed-context-menu, #bot-context-menu {
   position: fixed;
   z-index: 30;
   min-width: 190px;
@@ -524,7 +524,9 @@ button.desk-computer {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#bed-context-menu button[role="menuitem"] {
+#bed-context-menu button[role="menuitem"], #bot-context-menu button[role^="menuitem"] {
   width: 100%;
   text-align: left;
 }
+#bot-context-menu { max-height: 70vh; overflow-y: auto; }
+.bot-menu-heading { padding: 6px 6px 2px; font-size: 11px; color: var(--ui-text-muted, #bcb0ce); border-top: 1px solid var(--ui-border-subtle, #654f7b); }

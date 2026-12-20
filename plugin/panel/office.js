@@ -659,6 +659,79 @@ function fixedPosition(scene, id) {
     : { x: scene.x + 24, y: scene.y + 82, dir: 'down' };
 }
 
+const botIconStore = officeBotIcons.createStore({
+  orcaStorage: window.orca?.storage, localStorage: window.localStorage,
+  request: bridge ? (name, input) => bridge.request(name, input) : null,
+});
+botIconStore.initSync();
+void botIconStore.syncFromOrca();
+const botImages = new Map();
+function botImage(src) {
+  let image = botImages.get(src);
+  if (!image) {
+    image = new Image();
+    image.src = src;
+    botImages.set(src, image);
+  }
+  return image.complete && image.naturalWidth ? image : undefined;
+}
+
+async function focusBot(bot) {
+  if (!bridge) {
+    feedback.textContent = 'Abrir o chat do bot só funciona com o Orca ao vivo.';
+    return;
+  }
+  try {
+    const result = await bridge.request('office.focus', { botId: bot.id });
+    feedback.textContent = result?.ok ? '' : 'Não encontrei o chat deste bot no Orca.';
+  } catch {
+    feedback.textContent = 'Não consegui abrir o chat do bot.';
+  }
+}
+
+function pickBotIcon(bot) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/png,image/jpeg,image/webp';
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      await botIconStore.setOverride(bot.id, await officeTheme.encodeLogoFile(file));
+      feedback.textContent = '';
+    } catch (error) {
+      feedback.textContent = error instanceof Error ? error.message : 'Não consegui usar essa imagem.';
+    }
+  };
+  input.click();
+}
+
+async function setBotRoom(bot, roomId) {
+  if (!bridge) {
+    feedback.textContent = 'Escolher a sala do robô só funciona com o Orca ao vivo.';
+    return;
+  }
+  try {
+    const result = await bridge.request('office.botOverride.set', { botId: bot.id, roomId });
+    feedback.textContent = result?.ok ? '' : 'Não consegui mudar a sala do robô.';
+  } catch {
+    feedback.textContent = 'Não consegui mudar a sala do robô.';
+  }
+}
+
+const botMenu = officeBotMenu.createMenu({ element: document.querySelector('#bot-context-menu') });
+function openBotMenu(bot, x, y) {
+  botMenu.open({
+    bot, rooms: snapshot?.rooms ?? [], hasIconOverride: Boolean(botIconStore.overrideFor(bot.id)), x, y,
+    handlers: {
+      open: () => void focusBot(bot),
+      icon: () => pickBotIcon(bot),
+      'icon-reset': () => void botIconStore.setOverride(bot.id, null),
+      room: (item) => void setBotRoom(bot, item.roomId),
+    },
+  });
+}
+
 function drawActors(time, seconds) {
   if (!floorMap || !mapBounds) return;
   const keep = new Set();
@@ -783,11 +856,18 @@ function drawActors(time, seconds) {
     const target = stop ? { x: home.x + stop.x, y: home.y + stop.y } : fixedPosition(home, 'bot-stop');
     const id = `bot:${bot.id}`;
     keep.add(id);
-    const item = actor(id, false, entryPoint);
+    const item = actor(id, true, entryPoint);
+    item.bot = bot;
+    if (!item.node.onclick) {
+      item.node.onclick = () => { if (item.bot) void focusBot(item.bot); };
+      item.node.oncontextmenu = (event) => { event.preventDefault(); if (item.bot) openBotMenu(item.bot, event.clientX, event.clientY); };
+    }
     const moving = move(item, target, seconds * 0.65, { avoidSeats: true });
+    const visual = botIconStore.visualFor(bot);
     item.ctx.clearRect(0, 0, 36, 43);
-    officeArt.bot(item.ctx, 18, 28, moving ? Math.floor(time / 135) % 2 : 0, bot.state);
+    officeArt.bot(item.ctx, 18, 28, moving ? Math.floor(time / 135) % 2 : 0, bot.state, visual, visual.kind === 'image' ? botImage(visual.src) : undefined);
     item.label.textContent = bot.name;
+    item.node.title = `${bot.name}: clique para abrir o chat, botão direito para opções`;
   }
   officeApartments.draw(sleepers, time, focus, {
     agents: snapshot.agents,

@@ -15,6 +15,8 @@
   <script defer src="agent-geometry.js"></script>
   <script defer src="company-path.js"></script>
   <script defer src="bot-navigation.js"></script>
+  <script defer src="bot-icons.js"></script>
+  <script defer src="bot-menu.js"></script>
   <script defer src="vendor/lucide-icons.js"></script>
   <script defer src="lucide-mark.js"></script>
   <script defer src="project-marks.js"></script>
@@ -193,6 +195,7 @@
     <button type="button" role="menuitem" id="bed-menu-rename">Renomear agente…</button>
     <button type="button" role="menuitem" id="bed-menu-clear" hidden>Usar título do chat</button>
   </div>
+  <div id="bot-context-menu" role="menu" aria-label="Ações do robô" hidden></div>
   <dialog id="rename-agent-dialog" aria-labelledby="rename-agent-title">
     <form method="dialog" id="rename-agent-form">
       <h2 id="rename-agent-title">Renomear agente</h2>
