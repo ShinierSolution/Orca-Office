@@ -22,7 +22,7 @@ Painel local do Orca que mostra projetos como salas, worktrees como mesas e agen
 - **Aguardando resposta:** quando o agente termina a vez com uma pergunta, ele vai para a Sala do Chefe e mostra a pergunta numa dica. Volta para a mesa assim que começa a processar a resposta.
 - **Estagiários:** cada subagente aberto pelo agente aparece como um mini-personagem com a mesma camiseta, que vai até os arquivos e some quando termina.
 - **Corujas:** cada comando em segundo plano aparece como uma coruja voando em volta da mesa. Ela some quando o comando termina.
-- **Bots** circulam entre as estações.
+- **Bots viram robôs:** cada bot criado no Orca aparece como um robô com o ícone dele no visor, sem sala, mesa nem cama própria. Ele fica na sala do projeto vinculado (ou na Sala do Chefe, se o bot for geral) e passeia só dentro dela, parando ao lado das cadeiras sem pisar em mesas ou móveis. Clique no robô para abrir o chat do bot; com o botão direito você abre o chat, troca ou restaura o ícone (imagem PNG, JPEG ou WebP de até 128 KiB) e escolhe a sala (ou volta para "Automático").
 - **Clicar** num personagem ou estação foca o terminal ou abre a worktree no Orca.
 
 ![Estações de trabalho de uma sala grande](docs/screens/readme-estacoes-mock.png)
@@ -79,6 +79,7 @@ Nada sai da sua máquina: o plugin não envia dados a servidores. As fotos do Ch
 - Hooks de ferramentas podem estar indisponíveis em SSH/WSL. O painel usa os estados que o Orca publicar.
 - Skills não têm evento nativo de aplicação. O worker usa menções em prompts observáveis ou leitura de `SKILL.md`, e gera pedidos locais para arquivos que consegue associar sem ambiguidade ao catálogo instalado.
 - Os chapéus são importados como JSON e aprovados no painel. A geração de imagens do Chefe é simulada.
+- **Sala do robô:** o Orca não expõe por API pública a qual projeto o bot está vinculado. O plugin tenta ler esse vínculo do banco interno do Orca (somente leitura, só o registro de bots). Se uma versão futura do Orca mudar esse formato, o robô fica na Sala do Chefe até você escolher a sala pelo botão direito (a escolha manual sempre vale).
 
 ## Atualizar
 Na pasta clonada: `git pull`, depois `orca plugin validate plugin` e `orca plugin test plugin`. Para uma cópia estável com backup, use `scripts/aplicar.sh DIRETORIO_DEV DIRETORIO_ESTAVEL` (veja [docs/FLUXO-ESTAVEL-DEV.md](docs/FLUXO-ESTAVEL-DEV.md)). Se a versão pedir novas permissões, o Orca pedirá novo consentimento.

@@ -38,3 +38,7 @@ Tratar bots criados no Orca como robôs no escritório, nunca como salas própri
 - Zero dados pessoais ou nomes reais em código, testes ou docs (`scripts/check-privacy.mjs`).
 - O roteamento padrão de agentes humanos em `company-path.js` permanece inalterado bit-a-bit.
 - O item anterior da fila (investigação de subagente/monitor sem estagiário/coruja) permanece separado para a próxima etapa.
+
+## Decisões posteriores (2026-12-20)
+- O vínculo bot → projeto não é exposto por `orca bot list`, `bot.json` nem `workspace.list`; fica só no banco interno do perfil (`profile_state_documents`, domínio `bots`, campo `projectId`). O usuário aceitou que o plugin leia esse registro em modo somente leitura (`plugin/src/bot-link.ts`) e disse que atualiza o plugin se o Orca mudar o formato. Leitura que falha nunca lança nem loga conteúdo: o robô cai na escolha manual ou na Sala do Chefe.
+- Ordem de decisão da sala: escolha manual > vínculo lido do banco > Sala do Chefe (sala do projeto fechada também espera na Sala do Chefe).
