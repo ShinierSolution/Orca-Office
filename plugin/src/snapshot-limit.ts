@@ -13,7 +13,12 @@ export function limitSnapshot(snapshot: OfficeSnapshot, budget = SNAPSHOT_BUDGET
     agents: snapshot.agents.map(({ id, identity, kind, deskId, provider, customName, state, stateSince, awaiting, screen, hat, skillHash }) => ({
       id, identity, kind, deskId, provider, customName, state, stateSince, awaiting, screen, hat, skillHash, skills: [],
     })),
-    bots: snapshot.bots.map(({ id, name, state }) => ({ id, name: name.slice(0, 48), state })),
+    bots: snapshot.bots.map(({ id, name, state, roomId, roomOverride, workspaceId, avatar, paused }) => ({
+      id, name: name.slice(0, 48), state,
+      ...(roomId !== undefined ? { roomId } : {}), ...(roomOverride !== undefined ? { roomOverride } : {}),
+      ...(workspaceId !== undefined ? { workspaceId } : {}), ...(avatar !== undefined ? { avatar: avatar.slice(0, 64) } : {}),
+      ...(paused !== undefined ? { paused } : {}),
+    })),
   }
   if (size(compact) <= budget) return compact
 

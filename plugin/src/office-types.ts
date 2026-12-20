@@ -52,7 +52,19 @@ export interface OfficeBot {
   id: string; name: string;
   state: 'idle' | 'working' | 'asking';
   targetDeskId?: string; // janela/mesa para onde o bot caminha
+  roomId?: string; // sala do robô: id de OfficeRoom, '@chief' ou '@support'
+  roomOverride?: boolean; // true quando a sala veio de escolha manual do usuário
+  workspaceId?: string; // workspace da pasta do bot, usado para abrir o chat
+  avatar?: string; // referência textual do Orca (ex.: 'mascot:K2'); a imagem vem por office.botIcon
+  paused?: boolean;
 }
+export type OfficeBotIcon = (
+  | { src: string }
+  | { kind: 'lucide'; name: string; color?: string }
+  | { kind: 'emoji'; emoji: string }
+  | { kind: 'mascot'; code: string }
+  | { none: true }
+) & { avatar?: string };
 export type OfficeProjectIcon = ({ src: string } | { kind: 'lucide'; name: string } | { none: true }) & { displayName?: string; badgeColor?: string };
 export interface OfficeApartment {
   projectId: string;

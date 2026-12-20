@@ -1,5 +1,5 @@
 import type { ProbeResult } from './debug-probe'
-import type { OfficeFileList, OfficeProjectIcon, OfficeSnapshot } from './office-types'
+import type { OfficeBotIcon, OfficeFileList, OfficeProjectIcon, OfficeSnapshot } from './office-types'
 
 declare module 'orca' {
   interface PluginRequests {
@@ -10,7 +10,12 @@ declare module 'orca' {
     'office.supportLink': { input: { projectId: string }; output: { ok: boolean } }
     'office.projectIcon': { input: { projectId: string }; output: OfficeProjectIcon }
     'office.snapshot': { output: OfficeSnapshot }
-    'office.focus': { input: { deskId?: string; agentId?: string }; output: { ok: boolean; chatFallback?: true } }
+    'office.focus': { input: { deskId?: string; agentId?: string; botId?: string }; output: { ok: boolean; chatFallback?: true } }
+    'office.botIcon': { input: { botId: string }; output: OfficeBotIcon }
+    'office.botOverride.set': {
+      input: { botId: string; roomId: string | null }
+      output: { ok: boolean; roomId?: string }
+    }
     'office.agentName.set': {
       input: { agentId: string; identity?: string; name: string | null }
       output: { ok: boolean; key?: string; customName?: string }
