@@ -1,6 +1,9 @@
 import officeLayout, { type CompanyLayout } from '../panel/layout.js'
 import { createHash } from 'node:crypto'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { homedir } from 'node:os'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { OfficeAgent, OfficeBot, OfficeRoom, OfficeSnapshot, ScreenMode } from './office-types'
 import './protocol'
 import { scanSkillHats, type HatRequest } from './skill-hats'
@@ -14,6 +17,11 @@ import { workspaceFiles, type WorkspaceRoot } from './workspace-files'
 import { createDebugProbe } from './debug-probe'
 import { createAwaitingPoller } from './awaiting-poller'
 import { createHelperPoller, HELPER_SESSIONS_PER_CYCLE } from './helper-poller'
+import { readBotLinks } from './bot-link'
+import { botIconFor } from './bot-icons'
+import {
+  BOT_OVERRIDES_KEY, CHIEF_ROOM, SUPPORT_ROOM, isBotFolder, parseBotOverrides, resolveBotRoom, serializeBotOverrides,
+} from './bots'
 import {
   AGENT_NAMES_KEY,
   applyAgentName,
@@ -95,12 +103,45 @@ async function listBots(): Promise<OfficeBot[] | undefined> {
       const state: OfficeBot['state'] = status === 'asking' || status === 'waiting' ? 'asking'
         : status === 'working' || status === 'running' || status === 'busy' ? 'working' : 'idle'
       const targetDeskId = bot.targetDeskId ?? bot.workspaceId
-      return [{ id, name: short(name), state, ...(typeof targetDeskId === 'string' ? { targetDeskId } : {}) }]
+      return [{ id, name: short(name), state, ...(typeof targetDeskId === 'string' ? { targetDeskId } : {}),
+        ...(typeof bot.paused === 'boolean' ? { paused: bot.paused } : {}) }]
     })
   } catch {
     return undefined
   }
 }
+
+export interface BotMeta { id: string; folder: string; avatar?: string }
+export interface BotDeps {
+  home: string
+  list: () => Promise<OfficeBot[] | undefined>
+  links: () => Promise<Map<string, string> | undefined>
+  metas: () => Promise<BotMeta[]>
+}
+
+// Lê ~/.orca/bots/<slug>/bot.json (pequenos arquivos do Orca): id, pasta e referência do avatar.
+async function readBotMetas(home: string): Promise<BotMeta[]> {
+  try {
+    const root = join(home, '.orca', 'bots')
+    const folders = (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).slice(0, 100)
+    const metas = await Promise.all(folders.map(async (folder): Promise<BotMeta[]> => {
+      try {
+        const bot = JSON.parse(await readFile(join(root, folder.name, 'bot.json'), 'utf8')) as { id?: unknown; avatar?: unknown }
+        return typeof bot.id === 'string'
+          ? [{ id: bot.id, folder: folder.name, ...(typeof bot.avatar === 'string' ? { avatar: bot.avatar } : {}) }] : []
+      } catch {
+        return []
+      }
+    }))
+    return metas.flat()
+  } catch {
+    return []
+  }
+}
+
+const defaultBotDeps = (): BotDeps => ({
+  home: homedir(), list: listBots, links: () => readBotLinks(), metas: () => readBotMetas(homedir()),
+})
 
 let stop: (() => void) | undefined
 
@@ -114,6 +155,7 @@ export function activateOffice(
   icons = projectIcons(async () => ({ projects: [] })),
   readAgents: () => Promise<unknown> = async () => ({ agents: [] }),
   readHistory: (session: string) => Promise<unknown> = async () => ({ entries: [] }),
+  botDeps: BotDeps = defaultBotDeps(),
 ): void {
   let active = true
   // Serializa os processos do CLI também quando uma atualização chega no meio do ciclo.
@@ -144,7 +186,10 @@ export function activateOffice(
   let inFlight: Promise<OfficeSnapshot> | undefined
   let pending = false
   let pollingBots = false
-  let bots = NO_BOTS
+  let rawBots = NO_BOTS
+  let botLinks: Map<string, string> | undefined
+  let botMetas: BotMeta[] = []
+  let botOverrides = new Map<string, string>()
   let focusedDeskId: string | undefined
   const unavailable = new Set<NonNullable<OfficeSnapshot['unavailable']>[number]>()
   function integration(name: NonNullable<OfficeSnapshot['unavailable']>[number], ready: boolean) {
@@ -216,10 +261,11 @@ export function activateOffice(
   async function loadSlots(): Promise<void> {
     if (slotsLoaded) return
     try {
-      const [value, geometry, support, savedNames] = await Promise.all([
+      const [value, geometry, support, savedNames, savedOverrides] = await Promise.all([
         orca.storage.get(ROOM_SLOTS), orca.storage.get(COMPANY_LAYOUT), orca.storage.get(SUPPORT_PROJECT),
-        orca.storage.get(AGENT_NAMES_KEY),
+        orca.storage.get(AGENT_NAMES_KEY), orca.storage.get(BOT_OVERRIDES_KEY),
       ])
+      botOverrides = parseBotOverrides(savedOverrides)
       if (typeof support === 'string') supportProjectId = support
       const loadedNames = loadAgentNames(savedNames)
       for (const [key, edit] of agentNameEdits) {
@@ -269,7 +315,12 @@ export function activateOffice(
       return current ?? { rev: 0, at, rooms: [], desks: [], agents: [], bots: [],
         warning: 'O Orca ainda não conseguiu listar projetos e worktrees.' }
     }
-    const { projects } = projectResult.value
+    const botIds = new Set<string>()
+    const projects = projectResult.value.projects.filter((project) => {
+      const isBot = isBotFolder(String(project.path), botDeps.home)
+      if (isBot) botIds.add(project.id)
+      return !isBot
+    })
     knownProjects = projects.map(({ id, name }) => ({ id, name }))
     if (!knownProjects.some(({ id }) => id === supportProjectId || `repo:${id}` === supportProjectId)) {
       knownProjects = await Promise.all(knownProjects.map(async (project) => ({
@@ -291,7 +342,14 @@ export function activateOffice(
         orca.log('Os nomes fixos dos agentes serão salvos novamente no próximo scan.')
       }
     }
-    const workspaces = workspaceResult.value.workspaces.filter((workspace) =>
+    const botWorkspaces = new Map<string, string>()
+    const workspaces = workspaceResult.value.workspaces.filter((workspace) => {
+      if (!isBotFolder(String(workspace.path), botDeps.home)) return true
+      botWorkspaces.set(String(workspace.path).replace(/\/+$/, ''), workspace.id)
+      botIds.add(workspace.id)
+      if (workspace.projectId) botIds.add(workspace.projectId)
+      return false
+    }).filter((workspace) =>
       !isArchived(workspace) && !('archived' in workspace && workspace.archived === true) &&
       !('isArchived' in workspace && workspace.isArchived === true) && String(workspace.status?.state) !== 'archived')
     workspaceRoots = new Map(workspaces.map((workspace) => [workspace.id, { path: workspace.path, hostId: workspace.hostId }]))
@@ -410,6 +468,7 @@ export function activateOffice(
       for (const desk of desks) if (desk.roomId === linkedProject.id) desk.roomId = officeLayout.SUPPORT
     }
 
+    for (const id of botIds) if (slots.delete(id)) slotsDirty = true
     let nextOrder = Math.max(0, ...[...slots.values()].map((value) => Math.abs(value) * 2 - (value < 0 ? 1 : 0)))
     for (const room of rooms.values()) {
       if (slotsLoaded && room.open && room.id !== officeLayout.SUPPORT && !slots.has(room.id)) {
@@ -488,6 +547,20 @@ export function activateOffice(
     for (const id of activity.keys()) {
       if (!listedTerminals.has(id)) activity.delete(id)
     }
+    const roomChoices = [...rooms.values()].map(({ id, open }) => ({ id, open }))
+    const bots: OfficeBot[] = rawBots.map((bot) => {
+      const override = botOverrides.get(bot.id)
+      const folder = botMetas.find((meta) => meta.id === bot.id)
+      const workspaceId = folder ? botWorkspaces.get(join(botDeps.home, '.orca', 'bots', folder.folder)) : undefined
+      const roomId = resolveBotRoom({
+        ...(override ? { override } : {}), ...(botLinks?.get(bot.id) ? { projectId: botLinks.get(bot.id)! } : {}),
+        rooms: roomChoices, ...(linkedProject ? { supportProjectId: linkedProject.id } : {}),
+      })
+      return {
+        ...bot, roomId, ...(override && roomId === override ? { roomOverride: true } : {}),
+        ...(workspaceId ? { workspaceId } : {}), ...(folder?.avatar ? { avatar: folder.avatar } : {}),
+      }
+    })
     const next = limitSnapshot({ ...(companyLayout ? { layout: companyLayout } : {}), ...(linkedProject ? { linkedProject } : {}), rooms: [...rooms.values()], desks, agents: visibleAgents, bots,
       ...(cli.truncated ? { warning: 'A lista de agentes do Orca está parcial.' } : {}),
       ...(focusedDeskId ? { focusedDeskId } : {}),
@@ -580,9 +653,44 @@ export function activateOffice(
     await refresh().catch(() => undefined)
     return { ok: true, key, ...(customName ? { customName } : {}) }
   })
+  orca.panels.handle('office.botIcon', (input) => {
+    const meta = typeof input?.botId === 'string' ? botMetas.find((item) => item.id === input.botId) : undefined
+    return botIconFor(meta?.avatar)
+  })
+  orca.panels.handle('office.botOverride.set', async (input) => {
+    if (!input || typeof input !== 'object' || typeof input.botId !== 'string' ||
+        (input.roomId !== null && typeof input.roomId !== 'string')) return { ok: false }
+    await loadSlots()
+    const state = current ?? await refresh()
+    if (!state.bots.some((bot) => bot.id === input.botId)) return { ok: false }
+    const previous = new Map(botOverrides)
+    if (input.roomId === null) botOverrides.delete(input.botId)
+    else {
+      const valid = input.roomId === CHIEF_ROOM || input.roomId === SUPPORT_ROOM || state.rooms.some((room) => room.id === input.roomId)
+      if (!valid) return { ok: false }
+      botOverrides.delete(input.botId)
+      botOverrides.set(input.botId, input.roomId)
+    }
+    try {
+      if (botOverrides.size) await orca.storage.set(BOT_OVERRIDES_KEY, serializeBotOverrides(botOverrides))
+      else await orca.storage.delete(BOT_OVERRIDES_KEY)
+    } catch {
+      botOverrides = previous
+      return { ok: false }
+    }
+    if (inFlight) await inFlight
+    await refresh()
+    return input.roomId === null ? { ok: true } : { ok: true, roomId: input.roomId }
+  })
   orca.panels.handle('office.focus', async (input) => {
     if (!input || typeof input !== 'object') return { ok: false }
     const state = current ?? await refresh()
+    if (input.botId) {
+      const workspaceId = state.bots.find((bot) => bot.id === input.botId)?.workspaceId
+      if (!workspaceId) return { ok: false }
+      await orca.host.call('workspace.open', { workspaceId })
+      return { ok: true }
+    }
     if (input.agentId) {
       const terminalId = focusIds.get(input.agentId)
       if (terminalId) {
@@ -667,10 +775,12 @@ export function activateOffice(
     if (!active || pollingBots) return
     pollingBots = true
     try {
-      const [next, archived] = await Promise.allSettled([listBots(), listArchived()])
+      const [next, archived, links, metas] = await Promise.allSettled([botDeps.list(), listArchived(), botDeps.links(), botDeps.metas()])
       if (!active) return
       const received = next.status === 'fulfilled' ? next.value : undefined
-      if (received) bots = received
+      if (received) rawBots = received
+      botLinks = links.status === 'fulfilled' ? links.value : undefined
+      if (metas.status === 'fulfilled') botMetas = metas.value
       if (archived.status === 'fulfilled') isArchived = archived.value
       integration('bots', Boolean(received))
       integration('archives', archived.status === 'fulfilled')
@@ -703,6 +813,7 @@ export function activateOffice(
   const hatInterval = setInterval(() => void pollHats(), 60_000)
   hatInterval.unref?.()
   const interval = setInterval(() => void poll(), POLL_MS)
+  void poll()
   interval.unref?.()
   schedule()
   stop = () => {
