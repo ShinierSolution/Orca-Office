@@ -1,0 +1,210 @@
+/* Painel de detalhes do agente, switch 2D | 3D e controles flutuantes do 3D.
+   Carregue depois de office.css: usa as variáveis --ui-* definidas por office-theme.js. */
+:root { --agent-detail-width: min(350px, 92vw); }
+
+#agent-detail-panel {
+  --detail-accent: #FEDA9B;
+  --detail-ink: #15131f;
+  --detail-working: light-dark(#1d5c96, #96C8FA);
+  --detail-waiting: light-dark(#7a4a00, #FEDA9B);
+  --detail-error: light-dark(#a3162a, #ff9d9d);
+  --detail-success: light-dark(#17633f, #9ddcc8);
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 25;
+  width: var(--agent-detail-width);
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-sidebar, #20192d);
+  border-left: 1px solid var(--ui-border, #4f3d61);
+  box-shadow: -10px 0 28px rgba(0, 0, 0, .38);
+  color: var(--ui-text, #f7f0ff);
+  font-size: 13px;
+  transform: translateX(24px);
+  opacity: 0;
+  visibility: hidden;
+  transition: transform 180ms ease-out, opacity 140ms ease-out, visibility 0s 180ms;
+}
+#agent-detail-panel[data-open="true"] {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+#agent-detail-panel :is(h2, h3, p, dl, dd, ul, ol) { margin: 0; padding: 0; }
+#agent-detail-panel code, #agent-detail-panel time { font: 12px ui-monospace, monospace; }
+#agent-detail-panel .is-empty,
+.agent-detail-subtitle, .agent-detail-note, .agent-detail-empty,
+.agent-detail-grid dt, .agent-detail-section h3 { color: var(--ui-text-muted, #bcb0ce); }
+
+.agent-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--ui-border, #4f3d61);
+}
+.agent-detail-avatar {
+  flex: 0 0 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.agent-detail-identity { flex: 1; min-width: 0; }
+.agent-detail-name-row { display: flex; align-items: baseline; gap: 8px; }
+.agent-detail-name {
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.3;
+  outline: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.agent-detail-subtitle { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-detail-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.agent-detail-badge, .agent-detail-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--ui-border-strong, #6b5483);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.agent-detail-badge { border-color: currentColor; }
+.agent-detail-badge::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.agent-detail-badge[data-state="working"] { color: var(--detail-working); }
+.agent-detail-badge[data-state="waiting"] { color: var(--detail-waiting); }
+.agent-detail-badge[data-state="blocked"] { color: var(--detail-error); }
+.agent-detail-badge[data-state="done"] { color: var(--detail-success); }
+.agent-detail-badge[data-state="idle"] { color: var(--ui-text-muted, #bcb0ce); }
+
+#agent-detail-panel .agent-detail-rename,
+#agent-detail-panel .agent-detail-copy {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 11px;
+  border-color: var(--ui-border, #4f3d61);
+  color: var(--ui-text-soft, #dfc8f2);
+}
+#agent-detail-panel .agent-detail-copy { min-width: 58px; margin-left: 8px; }
+#agent-detail-panel .agent-detail-copy[data-copied="true"] { color: var(--detail-success); border-color: currentColor; }
+#agent-detail-panel .agent-detail-copy[data-copied="false"] { color: var(--detail-error); border-color: currentColor; }
+.agent-detail-copy-source { position: fixed; top: 0; left: 0; opacity: 0; }
+#agent-detail-panel .agent-detail-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: -4px -4px 0 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+}
+#agent-detail-panel button:enabled:hover { border-color: var(--ui-text-muted, #bcb0ce); }
+
+.agent-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ui-border, #4f3d61);
+}
+.agent-detail-actions button { flex: 1 1 auto; }
+#agent-detail-panel .agent-detail-follow { flex-basis: 100%; padding-block: 7px; }
+#agent-detail-panel .agent-detail-follow[aria-pressed="true"] {
+  background: var(--detail-accent);
+  border-color: var(--detail-accent);
+  color: var(--detail-ink);
+  font-weight: 600;
+}
+
+.agent-detail-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 18px; }
+.agent-detail-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px 14px; }
+.agent-detail-grid dt { font-size: 12px; line-height: 19px; }
+.agent-detail-grid dd { min-width: 0; line-height: 19px; overflow-wrap: anywhere; }
+.agent-detail-note, .agent-detail-question { display: block; }
+.agent-detail-note { font-size: 12px; }
+.agent-detail-question { color: var(--detail-waiting); }
+.agent-detail-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 7px;
+  vertical-align: -2px;
+  border: 1px solid var(--ui-border-strong, #6b5483);
+  border-radius: 3px;
+}
+.agent-detail-tool:not(.is-empty) { color: var(--detail-working); }
+.agent-detail-grid .has-errors { color: var(--detail-error); }
+
+.agent-detail-section { margin-top: 20px; }
+#agent-detail-panel .agent-detail-section h3 { margin-bottom: 7px; font-size: 12px; font-weight: 600; }
+.agent-detail-empty { font-size: 12px; }
+.agent-detail-section :is(ul, ol) { display: grid; gap: 5px; list-style: none; }
+.agent-detail-section ul li {
+  padding: 5px 8px;
+  background: var(--ui-surface, #2b2140);
+  border: 1px solid var(--ui-border, #4f3d61);
+  border-radius: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.agent-detail-recent-list li { display: flex; gap: 9px; font-size: 12px; line-height: 17px; }
+.agent-detail-recent-list time { flex: none; color: var(--ui-text-muted, #bcb0ce); }
+.agent-detail-recent-list span { min-width: 0; overflow-wrap: anywhere; }
+.agent-detail-recent-list [data-level="error"] span { color: var(--detail-error); }
+.agent-detail-recent-list [data-level="warning"] span { color: var(--detail-waiting); }
+.agent-detail-recent-list [data-level="success"] span { color: var(--detail-success); }
+
+/* Avisos continuam visíveis com o painel aberto. */
+main[data-agent-detail="open"] #feedback { z-index: 26; }
+@media (min-width: 1120px) {
+  #agent-detail-panel { box-shadow: none; }
+  main[data-agent-detail="open"] { padding-right: calc(var(--agent-detail-width) + clamp(8px, 2.2vw, 28px)); }
+  main[data-agent-detail="open"] #feedback { right: calc(var(--agent-detail-width) + 16px); }
+}
+
+.view-mode-switch {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--ui-border-strong, #6b5483);
+  border-radius: 6px;
+  background: var(--ui-control, #302440);
+}
+.view-mode-switch button:not(.agent) {
+  padding: 3px 10px;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+}
+.view-mode-switch button[aria-pressed="true"]:not(.agent) { background: #FEDA9B; color: #15131f; }
+
+/* Flutua sobre #viewport (que já é position: relative). */
+.controls-3d { position: absolute; right: 10px; bottom: 10px; z-index: 20; display: flex; gap: 6px; }
+.controls-3d button:not(.agent) {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  font-size: 17px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #agent-detail-panel { transform: none; transition: none; }
+}
