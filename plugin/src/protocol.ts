@@ -20,6 +20,10 @@ declare module 'orca' {
       input: { agentId: string; identity?: string; name: string | null }
       output: { ok: boolean; key?: string; customName?: string }
     }
+    'office.popout': {
+      input: { maximize?: boolean } | undefined
+      output: { ok: boolean; url?: string; launched?: boolean; error?: string }
+    }
   }
   interface PluginPanelEvents {
     'office.state': OfficeSnapshot

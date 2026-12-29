@@ -39,6 +39,8 @@ const viewport3d = document.querySelector('#viewport-3d');
 const controls3d = document.querySelector('#controls-3d');
 const btn2d = document.querySelector('#view-mode-2d');
 const btn3d = document.querySelector('#view-mode-3d');
+const popoutBtn = document.querySelector('#popout');
+const fullscreenBtn = document.querySelector('#fullscreen');
 const rotateLeft = document.querySelector('#rotate-left');
 const rotateRight = document.querySelector('#rotate-right');
 const tiltUp = document.querySelector('#tilt-up');
@@ -330,6 +332,82 @@ rotateLeft && (rotateLeft.onclick = () => { if (is3D()) renderer3d.rotateBy(-45)
 rotateRight && (rotateRight.onclick = () => { if (is3D()) renderer3d.rotateBy(45); });
 tiltUp && (tiltUp.onclick = () => { if (is3D()) renderer3d.tiltBy(12); });
 tiltDown && (tiltDown.onclick = () => { if (is3D()) renderer3d.tiltBy(-12); });
+
+const isPopoutWindow = Boolean(window.orca?.popout);
+if (isPopoutWindow) {
+  document.body.dataset.popout = 'true';
+  window.addEventListener('office-popout-connection', (event) => {
+    const online = Boolean(event?.detail?.online);
+    if (!online) status.textContent = 'Reconectando…';
+    else if (snapshot) status.textContent = 'Ao vivo';
+  });
+} else if (bridge && popoutBtn) {
+  popoutBtn.hidden = false;
+}
+
+async function openPopoutWindow(options = {}) {
+  if (!bridge) {
+    feedback.textContent = 'Destacar janela só funciona com o Orca ao vivo.';
+    return false;
+  }
+  try {
+    const result = await bridge.request('office.popout', { maximize: Boolean(options.maximize) });
+    if (!result?.ok || !result.url) {
+      feedback.textContent = 'Não foi possível abrir a janela flutuante.';
+      return false;
+    }
+    if (result.launched) {
+      feedback.textContent = options.maximize
+        ? 'Escritório aberto em janela flutuante maximizada. Clique em ⛶ ou aperte F11 para tela cheia.'
+        : 'Escritório aberto em janela flutuante.';
+      return true;
+    }
+    if (window.orca?.shell?.openExternal) {
+      const ext = await window.orca.shell.openExternal(result.url);
+      if (ext?.opened) {
+        feedback.textContent = 'Escritório aberto no navegador padrão.';
+        return true;
+      }
+    }
+    feedback.textContent = 'Nenhum navegador compatível encontrado para destacar a janela.';
+    return false;
+  } catch {
+    feedback.textContent = 'Não foi possível abrir a janela flutuante.';
+    return false;
+  }
+}
+
+function syncFullscreenUI() {
+  const active = Boolean(document.fullscreenElement);
+  document.body.dataset.fullscreen = active ? 'true' : 'false';
+  if (fullscreenBtn) {
+    fullscreenBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    fullscreenBtn.title = active ? 'Sair da tela cheia (Esc)' : 'Alternar tela cheia';
+  }
+  if (is3D()) renderer3d.resize();
+  else if (!camera.saved) centerMap();
+}
+
+document.addEventListener('fullscreenchange', syncFullscreenUI);
+popoutBtn && (popoutBtn.onclick = () => { void openPopoutWindow({ maximize: false }); });
+fullscreenBtn && (fullscreenBtn.onclick = async () => {
+  if (document.fullscreenElement) {
+    try { await document.exitFullscreen(); } catch { /* ignora */ }
+    return;
+  }
+  const canFullscreen = Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+  if (canFullscreen) {
+    try {
+      await document.documentElement.requestFullscreen();
+      return;
+    } catch { /* cai para janela flutuante quando o iframe bloquear fullscreen */ }
+  }
+  if (bridge && !isPopoutWindow) {
+    await openPopoutWindow({ maximize: true });
+    return;
+  }
+  feedback.textContent = 'Use F11 no navegador para alternar a tela cheia.';
+});
 
 function buildLayout3DPayload() {
   const theme = currentTheme3D();
@@ -773,7 +851,7 @@ function update(next) {
       sum + (peopleByDesk.get(desk.id)?.filter((agent) => agent.state === 'working').length ?? 0) * 8 + (desk.tabCount ?? desk.terminalCount), 0);
     return score(b) - score(a);
   });
-  const nextFocus = destinations.get(next.focusedDeskId)?.scene ?? scenes.get(activeRooms[0]?.id) ?? chief;
+  const nextFocus = destinations.get(next.focusedDeskId)?.scene ?? scenes.get(activeRooms[0]?.id) ?? chiefScene;
   const nextKey = [nextFocus.x, nextFocus.y, nextFocus.canvas.height].join('/');
   focusScene = nextFocus;
   if (!camera.saved && nextKey !== focusKey && !introLeg) centerMap();

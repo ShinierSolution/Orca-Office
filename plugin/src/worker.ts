@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { OfficeAgent, OfficeBot, OfficeRoom, OfficeSnapshot, ScreenMode } from './office-types'
 import './protocol'
 import { createAgentTelemetry } from './agent-telemetry'
+import { createPopoutServer, resolvePanelDir } from './popout-server'
 import { scanSkillHats, type HatRequest } from './skill-hats'
 import { limitSnapshot } from './snapshot-limit'
 import { stabilize, type StableAgent } from './agent-stability'
@@ -150,7 +151,7 @@ const defaultBotDeps = (): BotDeps => ({
   home: homedir(), list: listBots, links: () => readBotLinks(), metas: () => readBotMetas(homedir()),
 })
 
-let stop: (() => void) | undefined
+let stop: (() => Promise<void> | void) | undefined
 
 export default function activate(orca: OrcaWorkerApi): void {
   activateOffice(orca, listArchivedWorktrees, projectIcons(), listCliAgents, readChatHistory)
@@ -585,6 +586,7 @@ export function activateOffice(
       if (active && next !== current) {
         current = next
         orca.panels.post('office.state', next)
+        popout.broadcast('office.state', next)
       }
       return next
     }).finally(() => {
@@ -610,19 +612,37 @@ export function activateOffice(
     timer.unref?.()
   }
 
-  orca.panels.handle('office.snapshot', () => refresh())
-  orca.panels.handle('office.debug', (input) => probe.read(input?.clear === true))
-  orca.panels.handle('office.debug.enable', (input) => probe.enable(input?.on))
-  orca.panels.handle('office.projectIcon', (input) => icons.get(input?.projectId))
-  orca.panels.handle('office.fs.list', async (input) => {
+  const rpcHandlers = new Map<string, (input: unknown) => unknown>()
+  const handleRpc: typeof orca.panels.handle = ((name: string, handler: (input: unknown, ctx: unknown) => unknown) => {
+    rpcHandlers.set(name, (input) => handler(input, undefined))
+    return orca.panels.handle(name as never, handler as never)
+  }) as typeof orca.panels.handle
+
+  const popout = createPopoutServer({
+    panelDir: resolvePanelDir(),
+    getLastState: () => current,
+    storage: orca.storage,
+    handleRequest: async (name, input) => {
+      const fn = rpcHandlers.get(name)
+      if (!fn) throw Object.assign(new Error('unknown_method'), { code: 'unknown_method', status: 404 })
+      return await fn(input)
+    },
+  })
+
+  orca.panels.handle('office.popout', (input) => popout.open({ maximize: input?.maximize === true }))
+  handleRpc('office.snapshot', () => refresh())
+  handleRpc('office.debug', (input) => probe.read(input?.clear === true))
+  handleRpc('office.debug.enable', (input) => probe.enable(input?.on))
+  handleRpc('office.projectIcon', (input) => icons.get(input?.projectId))
+  handleRpc('office.fs.list', async (input) => {
     if (!current) await refresh().catch(() => undefined)
     return files.list(input?.deskId, input?.path, input?.showHidden === true)
   })
-  orca.panels.handle('office.file.open', async (input) => {
+  handleRpc('office.file.open', async (input) => {
     if (!current) await refresh().catch(() => undefined)
     return files.open(input?.deskId, input?.path)
   })
-  orca.panels.handle('office.supportLink', async (input) => {
+  handleRpc('office.supportLink', async (input) => {
     if (!input || typeof input.projectId !== 'string') return { ok: false }
     if (!current) await refresh()
     if (!knownProjects.some((project) => project.id === input.projectId)) return { ok: false }
@@ -631,7 +651,7 @@ export function activateOffice(
     await refresh()
     return { ok: true }
   })
-  orca.panels.handle('office.agentName.set', async (input) => {
+  handleRpc('office.agentName.set', async (input) => {
     if (!input || typeof input !== 'object' || typeof input.agentId !== 'string' ||
         !input.agentId.trim() || (input.name !== null && typeof input.name !== 'string') ||
         (input.identity !== undefined && typeof input.identity !== 'string')) {
@@ -663,11 +683,11 @@ export function activateOffice(
     await refresh().catch(() => undefined)
     return { ok: true, key, ...(customName ? { customName } : {}) }
   })
-  orca.panels.handle('office.botIcon', (input) => {
+  handleRpc('office.botIcon', (input) => {
     const meta = typeof input?.botId === 'string' ? botMetas.find((item) => item.id === input.botId) : undefined
     return botIconFor(meta?.avatar)
   })
-  orca.panels.handle('office.botOverride.set', async (input) => {
+  handleRpc('office.botOverride.set', async (input) => {
     if (!input || typeof input !== 'object' || typeof input.botId !== 'string' ||
         (input.roomId !== null && typeof input.roomId !== 'string')) return { ok: false }
     await loadSlots()
@@ -692,7 +712,7 @@ export function activateOffice(
     await refresh()
     return input.roomId === null ? { ok: true } : { ok: true, roomId: input.roomId }
   })
-  orca.panels.handle('office.focus', async (input) => {
+  handleRpc('office.focus', async (input) => {
     if (!input || typeof input !== 'object') return { ok: false }
     const state = current ?? await refresh()
     if (input.botId) {
@@ -840,17 +860,19 @@ export function activateOffice(
   void poll()
   interval.unref?.()
   schedule()
-  stop = () => {
+  stop = async () => {
     active = false
     clearInterval(interval)
     clearTimeout(initialHats)
     clearInterval(hatInterval)
     clearTimeout(timer)
     clearTimeout(stabilityTimer)
+    await popout.close()
   }
 }
 
-export function deactivate(): void {
-  stop?.()
+export function deactivate(): Promise<void> | void {
+  const closing = stop?.()
   stop = undefined
+  return closing
 }

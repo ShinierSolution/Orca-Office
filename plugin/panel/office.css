@@ -94,6 +94,15 @@ button:focus-visible, select:focus-visible, input:focus-visible, #viewport:focus
   background: repeating-linear-gradient(0deg, var(--map-grid, #242032) 0 1px, transparent 1px 16px),
     repeating-linear-gradient(90deg, var(--map-grid, #242032) 0 1px, var(--map-bg, #1c1827) 1px 16px);
 }
+#fullscreen[aria-pressed="true"] {
+  background: #FEDA9B;
+  border-color: #FEDA9B;
+  color: #15131f;
+  font-weight: 600;
+}
+body[data-fullscreen="true"] main { padding: 8px 12px; }
+body[data-fullscreen="true"] header { margin-bottom: 6px; }
+body[data-fullscreen="true"] #viewport { height: max(235px, calc(100dvh - 150px)); margin-top: 6px; }
 #viewport.dragging { cursor: grabbing; }
 #viewport[data-view-mode="3d"] #world { display: none; }
 #viewport-3d { position: absolute; inset: 0; }

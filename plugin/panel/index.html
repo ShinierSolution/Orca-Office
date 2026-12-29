@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Shinier Office</title>
+  <link rel="icon" type="image/png" href="brand/logo-circulo.png">
   <link rel="stylesheet" href="office.css">
   <link rel="stylesheet" href="agent-detail.css">
+  <script defer src="popout-bridge.js"></script>
   <script defer src="sprites.js"></script>
   <script defer src="hat-schema.js"></script>
   <script defer src="office-theme.js"></script>
@@ -65,6 +67,8 @@
         <button type="button" id="view-mode-2d" aria-pressed="true">2D</button>
         <button type="button" id="view-mode-3d" aria-pressed="false">3D</button>
       </div>
+      <button type="button" id="popout" aria-label="Destacar em janela flutuante" title="Abrir em janela flutuante separada" hidden>Destacar</button>
+      <button type="button" id="fullscreen" aria-label="Tela cheia" aria-pressed="false" title="Alternar tela cheia">⛶</button>
     </div>
     <div id="viewport" tabindex="0" data-view-mode="2d" aria-label="Mapa do escritório. Use as setas para mover e mais ou menos para ajustar o zoom.">
       <div id="world">
