@@ -1,0 +1,13 @@
+{
+  "name": "shinier-office-3d-build",
+  "private": true,
+  "description": "Dependências de build offline para empacotar plugin/panel/vendor/office-3d.js (Three.js + esbuild). Não vai para dentro de plugin/.",
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.174.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}
