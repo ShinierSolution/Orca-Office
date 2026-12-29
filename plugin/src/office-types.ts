@@ -6,7 +6,25 @@ export type AgentState = 'working' | 'waiting' | 'blocked' | 'done' | 'idle';
 export type ScreenMode = 'off' | 'terminal' | 'browser' | 'sheet' | 'docs' | 'code';
 export type Hat = 'none' | string; // id do chapéu = nome da skill normalizado; painel mapeia para sprite
 
+export interface AgentRecentEvent {
+  id: string;
+  ts: number;
+  kind: 'prompt' | 'tool' | 'state' | 'error' | 'awaiting';
+  text: string;
+  level?: 'info' | 'warning' | 'error' | 'success';
+}
+
+export interface AgentTelemetry {
+  currentTask?: string;
+  toolCount: number;
+  errorCount: number;
+  lastError?: { tool?: string; message?: string; ts: number };
+  lastEventAt?: number;
+  recent: AgentRecentEvent[];
+}
+
 export interface OfficeAgent {
+  telemetry?: AgentTelemetry;
   id: string;            // terminalId (ou sessionId)
   kind?: 'chat' | 'terminal';
   identity?: string;     // id estável da sessão quando está disponível

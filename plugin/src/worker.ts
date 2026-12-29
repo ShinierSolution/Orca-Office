@@ -6,6 +6,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { OfficeAgent, OfficeBot, OfficeRoom, OfficeSnapshot, ScreenMode } from './office-types'
 import './protocol'
+import { createAgentTelemetry } from './agent-telemetry'
 import { scanSkillHats, type HatRequest } from './skill-hats'
 import { limitSnapshot } from './snapshot-limit'
 import { stabilize, type StableAgent } from './agent-stability'
@@ -55,6 +56,12 @@ export function screenFor(tool: string, input: unknown): ScreenMode {
   if (/edit|write|patch|read/.test(name)) return 'code'
   if (/bash|shell|terminal|exec_command/.test(name)) return 'terminal'
   return 'off'
+}
+
+function telemetryId(event: unknown): string | undefined {
+  if (!event || typeof event !== 'object') return
+  const { terminalId, sessionId, agentId } = event as Record<string, unknown>
+  return [terminalId, sessionId, agentId].find((id): id is string => typeof id === 'string' && !!id)
 }
 
 export function hookFields<K extends string>(event: unknown, field: K): event is { terminalId: string } & Record<K, string> {
@@ -207,6 +214,7 @@ export function activateOffice(
   let scanningHats = false
   let current: OfficeSnapshot | undefined
   let focusIds = new Map<string, string>()
+  const telemetry = createAgentTelemetry()
   const activity = new Map<string, Activity>()
   const slots = new Map<string, number>()
   let isArchived = archivedIndex([])
@@ -535,6 +543,8 @@ export function activateOffice(
     awaitingPoller.update(helperRows, HELPER_SESSIONS_PER_CYCLE - used)
     visibleAgents.forEach((agent, index) => {
       const row = helperRows[index]!
+      const stats = telemetry.snapshotFor([agent.id, agent.identity, row.session])
+      if (stats) agent.telemetry = stats
       agent.helpers = helperPoller.get(row)
       const awaiting = awaitingPoller.get(row)
       if (awaiting) agent.awaiting = awaiting
@@ -725,6 +735,8 @@ export function activateOffice(
     const seen = current?.agents.find((agent) =>
       (event.terminalId && agent.id === event.terminalId) ||
       (event.sessionId && (agent.id === event.sessionId || agent.identity === event.sessionId)))
+    const id = seen?.id || telemetryId(event)
+    if (id) telemetry.recordStateChange(id, event.state, Date.now(), seen?.awaiting?.question)
     probe.record('agent.status.changed', seen ? { ...event, agent: seen.provider } : event)
     const title = event.title?.trim()
     if (title) {
@@ -741,13 +753,22 @@ export function activateOffice(
   })
   orca.hooks.on('agent.prompt.before', (event) => {
     probe.record('agent.prompt.before', event)
+    const id = telemetryId(event)
+    if (id && typeof event.prompt === 'string') {
+      telemetry.recordPrompt(id, event.prompt, Date.now())
+      schedule()
+    }
     if (!hookFields(event, 'prompt')) return
     const { terminalId, prompt } = event
     activity.set(terminalId, { screenAt: Date.now(), screen: 'off', skills: promptSkills(prompt, installedSkills) })
-    schedule()
   })
   orca.hooks.on('agent.tool.before', (event) => {
     probe.record('agent.tool.before', event)
+    const id = telemetryId(event)
+    if (id && typeof event.tool === 'string') {
+      telemetry.recordToolBefore(id, event.tool, event.input, Date.now())
+      schedule()
+    }
     if (!hookFields(event, 'tool')) return
     const { terminalId, tool, input, callId } = event
     const prior = activity.get(terminalId)
@@ -757,10 +778,14 @@ export function activateOffice(
       screenAt: Date.now(), screen: screenFor(tool, input), tool: short(tool), callId,
       skills: skills.slice(-12), skillHash: skill && skill !== prior?.skills.at(-1) ? undefined : prior?.skillHash,
     })
-    schedule()
   })
   orca.hooks.on('agent.tool.after', (event) => {
     probe.record('agent.tool.after', event)
+    const id = telemetryId(event)
+    if (id && typeof event.tool === 'string') {
+      telemetry.recordToolAfter(id, event.tool, event.output, Date.now(), 'error' in event ? event.error : undefined)
+      schedule()
+    }
     if (!hookFields(event, 'tool')) return
     const { terminalId, input, output, callId } = event
     const details = activity.get(terminalId)
@@ -768,7 +793,6 @@ export function activateOffice(
     if (skillPath(input) && typeof output === 'string' && output.length <= 128_000) {
       activity.set(terminalId, { ...details, skillHash: createHash('sha256').update(output).digest('hex') })
     }
-    schedule()
   })
 
   async function poll(): Promise<void> {
