@@ -776,6 +776,7 @@ function drawActors(time, seconds) {
 
   let sofaOccupied = false;
   officeHelpers.begin();
+  for (const scene of scenes.values()) scene.internIndex = 0;
   for (const agent of snapshot.agents) {
     const desk = destinations.get(agent.deskId);
     const disposition = officeAgentState.next(agentStates.get(agent.id), agent, Date.now(), snapshot.at);
@@ -892,12 +893,23 @@ function drawHelpers(agent, desk, index, seat, look, time, seconds) {
   const bounds = station && officeProjectArt.monitor(station);
   const center = bounds ? { x: scene.x + bounds.left + bounds.width / 2, y: scene.y + bounds.top + bounds.height / 2 }
     : { x: seat.x, y: seat.y - 16 };
-  const cabinets = officeFileCabinets.points(scene.id).map((point) => ({ x: point.x * tile, y: point.y * tile }));
+  const revision = furnitureRevision + '/' + officeFileCabinets.revision();
+  if (agent.helpers.subagents.length && scene.internRevision !== revision) {
+    const plan = scene.projectPlan;
+    scene.internPlaces = officeHelperGeometry.internPlaces(plan?.elements ?? [],
+      plan?.floor ?? { x: 16, y: 48, w: scene.canvas.width - 32, h: scene.canvas.height - 64 },
+      officePath.grid(scene, { avoidSeats: true }));
+    scene.internRevision = revision;
+  }
   officeHelpers.agent({
-    agent, seat, center, cabinets, time, seconds, zBase: mapBounds?.top ?? 0,
+    agent, seat, center, time, seconds, zBase: mapBounds?.top ?? 0,
+    target() {
+      const p = scene.internPlaces(scene.internIndex++, { x: seat.x - scene.x, y: seat.y - scene.y });
+      return { ...p, x: scene.x + p.x, y: scene.y + p.y };
+    },
     route: (from, to) => [...officePath.walk([...scenes.values()], from, to, floorMap), to],
     paint(fake, pose, at) {
-      if (scene.projectPlan) officeProjectArt.person(fake, '', look, null, pose, at, agent);
+      if (scene.projectPlan) officeProjectArt.person(fake, '', look, null, pose, at, agent, pose === 'sit' ? { seated: true } : undefined);
       else officeArt.person(fake.ctx, 18, 9, look, null, pose === 'use' ? 'idle' : pose, at, agent.provider);
     },
   });

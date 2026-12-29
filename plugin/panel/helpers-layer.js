@@ -1,7 +1,7 @@
 'use strict';
 
 // T16b: desenha os ajudantes de cada agente. Estagiários (subagentes) = mini-personagem com metade do tamanho e a
-// mesma camiseta do dono, que anda da mesa até um armário de arquivos e fica "mexendo" nele (máx. 4 + selo "+N").
+// mesma camiseta do dono, sem limite visual.
 // Corujas (comandos em segundo plano) = voam em órbita sobre a mesa, sem limite. Somem quando o item some do snapshot.
 const officeHelpers = (() => {
   const geometry = globalThis.officeHelperGeometry;
@@ -11,7 +11,6 @@ const officeHelpers = (() => {
   const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const interns = new Map();
   const owls = new Map();
-  const badges = new Map();
   const INTERN_SPEED = 55;
   let keep = new Set();
 
@@ -38,22 +37,34 @@ const officeHelpers = (() => {
     node.setAttribute('aria-label', text);
   }
 
+  function drawProp(ctx, prop, y) {
+    const rect = (color, x, dy, w, h) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y + dy, w, h);
+    };
+    const book = prop === 'book', paper = prop === 'paper';
+    rect(book ? '#923c24' : '#18233b', 5, 0, 8, 6);
+    rect(book ? '#ffe2a1' : paper ? '#fff' : '#52cff5', 6, 1, 6, 4);
+    if (book) rect('#b96937', 9, 1, 1, 4);
+    else rect(paper ? '#698098' : '#dbfbff', 7, 2, 4, 1);
+    for (const x of [4, 12]) rect('#e3ab83', x, 3, 2, 2);
+  }
+
   function begin() {
     keep = new Set();
   }
 
-  // options: { agent, seat, center, cabinets, time, seconds, route(from, to), paint(fake, pose, time), zBase }
+  // options: { agent, seat, center, time, seconds, route(from, to), paint(fake, pose, time), zBase }
   function agent(options) {
-    const { agent: owner, seat, center, cabinets, time, seconds } = options;
+    const { agent: owner, seat, center, time, seconds } = options;
     const helpers = owner.helpers;
     if (!helpers?.reliable) return;
     const still = reduced();
-    const { shown, extra } = geometry.internLayout(helpers.subagents);
-    shown.forEach((item, index) => {
+    helpers.subagents.forEach((item, index) => {
       const key = `${owner.id}|${item.id}`;
       keep.add(key);
       let intern = interns.get(key);
-      const target = geometry.internTarget(cabinets, index, seat);
+      const target = options.target();
       if (!intern) {
         const start = still ? target : geometry.internSpawn(seat, index);
         intern = { ...element(actorLayer, 'helper-intern', 18, 22), x: start.x, y: start.y, route: [], targetKey: '',
@@ -62,7 +73,7 @@ const officeHelpers = (() => {
         intern.fake.ctx.canvas.height = 43;
         interns.set(key, intern);
       }
-      const targetKey = `${Math.round(target.x)}/${Math.round(target.y)}`;
+      const targetKey = `${still}/${Math.round(target.x)}/${Math.round(target.y)}`;
       if (intern.targetKey !== targetKey) {
         intern.targetKey = targetKey;
         intern.route = still ? [] : options.route(intern, target);
@@ -70,33 +81,21 @@ const officeHelpers = (() => {
       }
       const step = geometry.advance({ x: intern.x, y: intern.y, facing: intern.facing }, intern.route, seconds * INTERN_SPEED);
       Object.assign(intern, { x: step.x, y: step.y, route: step.route, facing: step.facing });
-      const pose = step.moving ? 'walk' : 'use';
-      intern.fake.direction = step.moving ? step.facing : 'up';
+      const pose = step.moving ? 'walk' : target.seated ? 'sit' : 'stand';
+      intern.fake.direction = step.moving ? step.facing : 'down';
       const fakeCtx = intern.fake.ctx;
       fakeCtx.clearRect(0, 0, 36, 43);
       options.paint(intern.fake, pose, still ? 0 : time + index * 170);
       intern.ctx.clearRect(0, 0, 18, 22);
       intern.ctx.drawImage(fakeCtx.canvas, 0, 0, 36, 43, 0, 0, 18, 22);
+      const prop = step.moving ? '' : target.prop;
+      intern.node.dataset.prop = prop;
+      if (prop) drawProp(intern.ctx, prop, target.seated ? 14 : 13);
       intern.node.style.transform = `translate(${Math.round(intern.x - 9)}px,${Math.round(intern.y - 20)}px)`;
       intern.node.style.zIndex = String(Math.round(intern.y - (options.zBase ?? 0)));
       intern.node.dataset.pose = pose;
       describe(intern.node, `Estagiário (subagente): ${item.description}`);
     });
-    const badgeKey = `${owner.id}|+`;
-    if (extra > 0) {
-      keep.add(badgeKey);
-      let badge = badges.get(badgeKey);
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'helper-badge';
-        actorLayer.append(badge);
-        badges.set(badgeKey, badge);
-      }
-      const text = `+${extra}`;
-      if (badge.textContent !== text) badge.textContent = text;
-      describe(badge, `Mais ${extra} estagiários: ${helpers.subagents.slice(geometry.MAX_INTERNS).map((item) => item.description).join('; ')}`);
-      badge.style.transform = `translate(${Math.round(seat.x + 10)}px,${Math.round(seat.y - 30)}px)`;
-    }
     helpers.monitors.forEach((item, index) => {
       const key = `${owner.id}|${item.id}`;
       keep.add(key);
@@ -124,11 +123,6 @@ const officeHelpers = (() => {
         item.node.remove();
         map.delete(key);
       }
-    }
-    for (const [key, badge] of badges) {
-      if (keep.has(key)) continue;
-      badge.remove();
-      badges.delete(key);
     }
   }
 

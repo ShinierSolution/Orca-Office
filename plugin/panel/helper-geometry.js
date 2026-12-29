@@ -1,9 +1,8 @@
 'use strict';
 
 // T16b: geometria pura dos ajudantes. Corujas (comandos em segundo plano) voam em elipses aninhadas sobre a
-// mesa do agente, sem limite de quantidade; estagiários (subagentes) vão da mesa até os armários de arquivos.
+// mesa do agente, sem limite de quantidade; estagiários (subagentes) compartilham vagas na sala.
 const officeHelperGeometry = (() => {
-  const MAX_INTERNS = 4;
   const OWL_MIN_GAP = 6;
   const LIFT = 22; // a órbita fica acima do tampo, na altura do monitor
   const BASE_RX = 26;
@@ -44,24 +43,57 @@ const officeHelperGeometry = (() => {
     return { x, y, frame, facing: vx >= 0 ? 'right' : 'left', ring: slot.ring };
   }
 
-  function internLayout(items, max = MAX_INTERNS) {
-    const list = Array.isArray(items) ? items : [];
-    return { shown: list.slice(0, max), extra: Math.max(0, list.length - max) };
+  // Uma fila compartilhada por sala. Calcula os destinos apenas quando muda a planta ou a ordem das mesas.
+  function internPlaces(elements, floor, grid) {
+    const seats = [], activities = [], standing = [];
+    const free = (x, y) => x >= floor.x + 8 && x <= floor.x + floor.w - 8 &&
+      y >= floor.y + 12 && y <= floor.y + floor.h - 4 &&
+      !grid.blocked[Math.round(y / grid.cell) * grid.columns + Math.round(x / grid.cell)];
+    for (const p of elements) {
+      if (p.assento && p.station === undefined && !p.parede) {
+        const count = Math.max(p.w, p.h) / 16;
+        for (let i = 0; i < count; i++) {
+          seats.push({ x: p.x + (p.w > p.h ? 8 + i * 16 : p.w / 2),
+            y: p.y + (p.h > p.w ? 14 + i * 16 : p.h - 2), seated: true, prop: 'tablet' });
+        }
+      }
+      if (p.tipo !== 'bookshelf' && p.tipo !== 'printer') continue;
+      const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+      const spot = [[cx,p.y+p.h+12],[p.x-12,cy],[p.x+p.w+12,cy],[cx,p.y-12]]
+        .find(([x,y]) => free(x,y) && activities.every(a => Math.hypot(a.x-x,a.y-y) >= 14));
+      if (spot) activities.push({ x: spot[0], y: spot[1], prop: p.tipo === 'printer' ? 'paper' : 'book' });
+    }
+    for (let y = floor.y + 16; y < floor.y + floor.h; y += 16) {
+      for (let x = floor.x + 8; x < floor.x + floor.w; x += 16) {
+        if (free(x,y) && activities.every(a => Math.hypot(a.x-x,a.y-y) >= 14)) standing.push({ x, y, prop: 'tablet' });
+      }
+    }
+    const assigned = [];
+    return (index, desk) => {
+      const key = desk.x + '/' + desk.y;
+      if (assigned[index]?.key === key) return assigned[index].point;
+      assigned.length = index;
+      const used = new Set(assigned.map(a => a.point));
+      for (const group of [seats, activities, standing]) {
+        let point, best = Infinity;
+        for (const p of group) {
+          if (used.has(p)) continue;
+          const d = Math.hypot(p.x - desk.x, p.y - desk.y);
+          if (d < best) { best = d; point = p; }
+        }
+        if (point) {
+          assigned.push({ key, point });
+          return point;
+        }
+      }
+      const point = { ...desk, y: desk.y + 8, prop: 'tablet' };
+      assigned.push({ key, point });
+      return point;
+    };
   }
 
-  // Nascem ao lado da cadeira do agente, em leque.
   function internSpawn(seat, index) {
-    const side = index % 2 ? -1 : 1;
-    return { x: seat.x + side * (14 + Math.floor(index / 2) * 8), y: seat.y + 8 };
-  }
-
-  // Cada estagiário escolhe um armário (rodízio); quem cai no mesmo armário fica ao lado do anterior.
-  function internTarget(cabinets, index, seat) {
-    if (!cabinets?.length) return { x: seat.x - 18 - (index % 2) * 9, y: seat.y + 12 + Math.floor(index / 2) * 9 };
-    const cabinet = cabinets[index % cabinets.length];
-    const k = Math.floor(index / cabinets.length);
-    const offset = k === 0 ? 0 : (k % 2 ? 1 : -1) * 6 * Math.ceil(k / 2);
-    return { x: cabinet.x + offset, y: cabinet.y + 8 }; // logo abaixo do rótulo da gaveta
+    return { x: seat.x + (index % 2 ? -14 : 14), y: seat.y + 8 };
   }
 
   function facing(dx, dy, fallback) {
@@ -93,7 +125,7 @@ const officeHelperGeometry = (() => {
     return { x, y, route: rest, facing: dir, moving: rest.length > 0 };
   }
 
-  return { owlSlot, owlPosition, internLayout, internSpawn, internTarget, advance, MAX_INTERNS, OWL_MIN_GAP };
+  return { owlSlot, owlPosition, internPlaces, internSpawn, advance, OWL_MIN_GAP };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = officeHelperGeometry;

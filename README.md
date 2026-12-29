@@ -20,7 +20,7 @@ Painel local do Orca que mostra projetos como salas, worktrees como mesas e agen
 - **Cada agente (Claude, Codex, Grok, Antigravity…) é um personagem** sentado na estação da sua worktree. O nome mostrado é o início do título do chat.
 - **Estados visíveis:** trabalhando (tela do computador acesa), ocioso (fica na mesa e, depois de 3 minutos, vai dormir no apartamento) e aguardando você (vai para a Sala do Chefe).
 - **Aguardando resposta:** quando o agente termina a vez com uma pergunta, ele vai para a Sala do Chefe e mostra a pergunta numa dica. Volta para a mesa assim que começa a processar a resposta.
-- **Estagiários:** cada subagente aberto pelo agente aparece como um mini-personagem com a mesma camiseta, que vai até os arquivos e some quando termina.
+- **Estagiários:** cada subagente aberto pelo agente aparece como um mini-personagem com a mesma camiseta, sem limite visual. Ocupa um assento livre com tablet, usa um livro na estante ou uma folha na impressora. Sem vaga, fica em pé com tablet perto da mesa do agente. Some quando termina.
 - **Corujas:** cada comando em segundo plano aparece como uma coruja voando em volta da mesa. Ela some quando o comando termina.
 - **Bots viram robôs:** cada bot criado no Orca aparece como um robô com o ícone dele no visor, sem sala, mesa nem cama própria. Ele fica na sala do projeto vinculado (ou na Sala do Chefe, se o bot for geral) e passeia só dentro dela, parando ao lado das cadeiras sem pisar em mesas ou móveis. Clique no robô para abrir o chat do bot; com o botão direito você abre o chat, troca ou restaura o ícone (imagem PNG, JPEG ou WebP de até 128 KiB) e escolhe a sala (ou volta para "Automático").
 - **Clicar** num personagem ou estação foca o terminal ou abre a worktree no Orca.

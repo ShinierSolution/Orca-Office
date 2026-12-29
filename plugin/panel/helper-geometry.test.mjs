@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import geometry from './helper-geometry.js';
 
-const { owlPosition, owlSlot, internLayout, internSpawn, internTarget, advance, MAX_INTERNS, OWL_MIN_GAP } = geometry;
+const { owlPosition, owlSlot, internPlaces, internSpawn, advance, OWL_MIN_GAP } = geometry;
 const center = { x: 200, y: 120 };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -39,26 +39,32 @@ test('corujas com reduced-motion ficam paradas com asa fixa', () => {
   assert.equal(a.frame, 1);
 });
 
-test('estagiários: no máximo 4 visíveis por agente e selo +N', () => {
-  const items = Array.from({ length: 7 }, (_, i) => ({ id: `s${i}`, description: `d${i}` }));
-  assert.equal(MAX_INTERNS, 4);
-  const layout = internLayout(items);
-  assert.deepEqual(layout.shown.map((item) => item.id), ['s0', 's1', 's2', 's3']);
-  assert.equal(layout.extra, 3);
-  assert.equal(internLayout(items.slice(0, 2)).extra, 0);
-  assert.equal(internLayout(undefined).shown.length, 0);
+const floor = { x: 16, y: 48, w: 240, h: 176 };
+const grid = { cell: 4, columns: 68, blocked: new Uint8Array(68 * 60) };
+
+test('estagiários compartilham bancos, estante e impressora sem tomar a estação de trabalho', () => {
+  const place = internPlaces([
+    { assento: true, station: 0, x: 48, y: 96, w: 16, h: 16 },
+    { assento: true, tipo: 'bench', x: 96, y: 128, w: 32, h: 16 },
+    { tipo: 'bookshelf', x: 48, y: 48, w: 32, h: 16 },
+    { tipo: 'printer', x: 176, y: 48, w: 16, h: 16 },
+  ], floor, grid);
+  const desk = { x: 56, y: 110 };
+  assert.equal(place(0, desk).x, 104);
+  assert.equal(place(1, { x: 180, y: 110 }).x, 120);
+  assert.equal(place(2, desk).prop, 'book');
+  assert.equal(place(3, desk).prop, 'paper');
+  assert.equal(place(4, desk).prop, 'tablet');
+  assert.equal(place(0, desk).seated, true);
 });
 
-test('estagiários nascem ao lado da mesa e vão para pontos distintos dos armários', () => {
-  const seat = { x: 100, y: 80 };
-  const spawns = Array.from({ length: 4 }, (_, i) => internSpawn(seat, i));
-  for (const spawn of spawns) assert.ok(dist(spawn, seat) <= 30 && dist(spawn, seat) >= 8);
-  for (const cabinets of [[{ x: 300, y: 40 }], [{ x: 300, y: 40 }, { x: 20, y: 200 }], []]) {
-    const targets = Array.from({ length: 4 }, (_, i) => internTarget(cabinets, i, seat));
-    for (const [i, a] of targets.entries()) for (const b of targets.slice(i + 1)) assert.ok(dist(a, b) >= 6);
-    if (cabinets.length) assert.ok(targets.every((t) => cabinets.some((c) => dist(c, t) <= 16)));
-    else assert.ok(targets.every((t) => dist(t, seat) <= 40));
-  }
+test('sem móveis, 32 estagiários em pé com tablet têm destinos distintos dentro da sala', () => {
+  const place = internPlaces([], floor, grid);
+  const desk = { x: 100, y: 80 };
+  const points = Array.from({ length: 32 }, (_, i) => place(i, desk));
+  assert.equal(new Set(points).size, 32);
+  assert.ok(points.every(p => !p.seated && p.prop === 'tablet' && p.x >= 16 && p.y >= 48));
+  assert.ok(dist(internSpawn(desk, 31), desk) < 24);
 });
 
 test('avança ao longo do caminho pela distância exata e para no fim', () => {

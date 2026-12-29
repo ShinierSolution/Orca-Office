@@ -453,18 +453,10 @@ button.desk-computer {
 
 /* T16b: estagiários (subagentes) e corujas (comandos em segundo plano) */
 #owls { position: absolute; z-index: 5; }
-.helper-intern, .helper-owl, .helper-badge { position: absolute; left: 0; top: 0; }
+.helper-intern, .helper-owl { position: absolute; left: 0; top: 0; }
 .helper-intern { width: 18px; height: 22px; }
 .helper-owl { width: 13px; height: 10px; transform-origin: 50% 50%; }
 .helper-intern > canvas, .helper-owl > canvas { display: block; image-rendering: pixelated; pointer-events: none; }
-.helper-badge {
-  z-index: 100000;
-  padding: 0 2px;
-  border-radius: 2px;
-  background: #24364F;
-  color: #FEDA9B;
-  font: bold 7px/9px monospace;
-}
 
 #viewport, #viewport * { -webkit-user-select: none; user-select: none; }
 #viewport img, #viewport canvas { -webkit-user-drag: none; }

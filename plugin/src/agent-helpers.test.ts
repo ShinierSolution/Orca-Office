@@ -47,9 +47,9 @@ test('provedor sem o formato ou entrada inválida -> reliable:false', () => {
   assert.equal(extractHelpers([{ foo: 1 }]).reliable, false)
 })
 
-test('limita descrição e quantidade', () => {
+test('limita descrição e mantém todos os estagiários', () => {
   const many = Array.from({ length: 12 }, (_, i) => sys(`Kicked off subagent ${'x'.repeat(200)}${i}`))
   const r = extractHelpers(many)
-  assert.equal(r.subagents.length, 8)
+  assert.equal(r.subagents.length, 12)
   assert.ok(r.subagents[0]!.description.length <= 80)
 })

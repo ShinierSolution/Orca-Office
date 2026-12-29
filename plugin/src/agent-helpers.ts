@@ -10,7 +10,6 @@ export interface HelperResult {
   reliable: boolean
 }
 
-const MAX_ITEMS = 8
 const MAX_MONITORS = 24 // o usuário quer ver todas as corujas
 const MAX_DESC = 80
 
@@ -68,5 +67,5 @@ export function extractHelpers(entries: unknown, provider = 'claude', now?: numb
     if (t.name === 'Agent' || t.name === 'Task') { if (!sawKickoff) subs.push({ id: t.id, description: t.name }) }
     else if (t.name === 'Monitor') mons.push({ id: t.id, description: t.name })
   }
-  return { subagents: subs.slice(-MAX_ITEMS), monitors: mons.slice(-MAX_MONITORS), reliable: true }
+  return { subagents: subs, monitors: mons.slice(-MAX_MONITORS), reliable: true }
 }
