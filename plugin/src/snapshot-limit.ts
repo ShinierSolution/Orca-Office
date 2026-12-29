@@ -10,8 +10,12 @@ export function limitSnapshot(snapshot: OfficeSnapshot, budget = SNAPSHOT_BUDGET
     warning: 'O painel está exibindo uma visão reduzida do escritório.',
     rooms: snapshot.rooms.map(({ id, name, open, slot, projectId }) => ({ id, projectId, name: name.slice(0, 48), open, slot })),
     desks: snapshot.desks.map(({ id, roomId, name, terminalCount, hasOpenTabs, main }) => ({ id, roomId, name: name.slice(0, 48), terminalCount, hasOpenTabs, main })),
-    agents: snapshot.agents.map(({ id, identity, kind, deskId, provider, customName, state, stateSince, awaiting, screen, hat, skillHash }) => ({
+    agents: snapshot.agents.map(({ id, identity, kind, deskId, provider, customName, state, stateSince, awaiting, screen, hat, skillHash, telemetry }) => ({
       id, identity, kind, deskId, provider, customName, state, stateSince, awaiting, screen, hat, skillHash, skills: [],
+      ...(telemetry && { telemetry: {
+        toolCount: telemetry.toolCount, errorCount: telemetry.errorCount, lastEventAt: telemetry.lastEventAt,
+        currentTask: telemetry.currentTask?.slice(0, 48), recent: [],
+      } }),
     })),
     bots: snapshot.bots.map(({ id, name, state, roomId, roomOverride, workspaceId, avatar, paused }) => ({
       id, name: name.slice(0, 48), state,

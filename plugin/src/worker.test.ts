@@ -1,3 +1,4 @@
+import { limitSnapshot } from './snapshot-limit'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { setTimeout as delay } from 'node:timers/promises'
 import * as main from './worker'
@@ -365,6 +366,31 @@ test('office.agentName.set preserva nome em memória na falha de gravação e sa
     const recovered = await worker.request('office.snapshot')
     assert.equal(recovered.agents[0]?.customName, 'Persistente')
     assert.deepEqual(saved, { agent: 'Persistente' })
+  } finally {
+    await worker.deactivate()
+  }
+})
+
+test('snapshot agrega prompt, ferramentas e erro tardio e compacta sem histórico', async () => {
+  const worker = await mountWorker(isolated, { host: fixture() })
+  try {
+    const prompt = 'a'.repeat(120)
+    await worker.hooks.fire('agent.prompt.before', { agent: 'codex', terminalId: 'agent', prompt, inputKind: 'driving' })
+    const tool = { agent: 'codex', workspaceId: 'w', terminalId: 'agent', tool: 'Read', input: {}, callId: '1' }
+    await worker.hooks.fire('agent.tool.before', tool)
+    await worker.hooks.fire('agent.tool.before', { ...tool, callId: '2' })
+    await worker.hooks.fire('agent.tool.after', { ...tool, output: { error: 'falhou' } })
+    const snapshot = await worker.request('office.snapshot')
+    const stats = snapshot.agents[0]!.telemetry!
+    assert.equal(stats.toolCount, 2)
+    assert.equal(stats.errorCount, 1)
+    assert.equal(stats.lastError?.message, 'falhou')
+    assert.equal(stats.currentTask, prompt.slice(0, 100))
+    assert.deepEqual(stats.recent.map(e => e.kind), ['error', 'tool', 'tool', 'prompt'])
+    const compact = limitSnapshot(snapshot, Buffer.byteLength(JSON.stringify(snapshot)) - 1)
+    assert.deepEqual(compact.agents[0]!.telemetry, {
+      toolCount: 2, errorCount: 1, currentTask: prompt.slice(0, 48), lastEventAt: stats.lastEventAt, recent: [],
+    })
   } finally {
     await worker.deactivate()
   }
