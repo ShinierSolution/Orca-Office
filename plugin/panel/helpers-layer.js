@@ -94,7 +94,24 @@ const officeHelpers = (() => {
       intern.node.style.transform = `translate(${Math.round(intern.x - 9)}px,${Math.round(intern.y - 20)}px)`;
       intern.node.style.zIndex = String(Math.round(intern.y - (options.zBase ?? 0)));
       intern.node.dataset.pose = pose;
-      describe(intern.node, `Estagiário (subagente): ${item.description}`);
+      const desc = `Estagiário (subagente): ${item.description}`;
+      describe(intern.node, desc);
+      intern.meta = {
+        id: key,
+        ownerId: owner.id,
+        x: intern.x,
+        y: intern.y,
+        dir: intern.fake.direction || 'down',
+        pose,
+        moving: step.moving,
+        seated: Boolean(target.seated && !step.moving),
+        prop: prop || '',
+        shirtColor: options.shirtColor || options.look?.shirt || '#5782AD',
+        skin: options.look?.skin || '#eeba94',
+        hair: options.look?.hair || '#4a3728',
+        provider: owner.provider,
+        description: desc,
+      };
     });
     helpers.monitors.forEach((item, index) => {
       const key = `${owner.id}|${item.id}`;
@@ -112,7 +129,17 @@ const officeHelpers = (() => {
       }
       const flip = at.facing === 'left' ? ' scaleX(-1)' : '';
       owl.node.style.transform = `translate(${Math.round(at.x - owlArt.WIDTH / 2)}px,${Math.round(at.y - owlArt.HEIGHT / 2)}px)${flip}`;
-      describe(owl.node, `Comando em segundo plano: ${item.description}`);
+      const desc = `Comando em segundo plano: ${item.description}`;
+      describe(owl.node, desc);
+      owl.meta = {
+        id: key,
+        ownerId: owner.id,
+        x: at.x,
+        y: at.y,
+        facing: at.facing === 'left' ? 'left' : 'right',
+        frame: at.frame,
+        description: desc,
+      };
     });
   }
 
@@ -126,7 +153,14 @@ const officeHelpers = (() => {
     }
   }
 
-  return { begin, agent, end };
+  function snapshot() {
+    return {
+      interns: [...interns.values()].map((item) => item.meta).filter(Boolean),
+      owls: [...owls.values()].map((item) => item.meta).filter(Boolean),
+    };
+  }
+
+  return { begin, agent, end, snapshot };
 })();
 
 globalThis.officeHelpers = officeHelpers;

@@ -269,5 +269,5 @@ const officeApartments = (() => {
     }
   }
 
-  return { update, draw };
+  return { update, draw, openRenameDialog };
 })();

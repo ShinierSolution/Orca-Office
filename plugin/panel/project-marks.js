@@ -4,6 +4,7 @@ const officeProjectMarks = (() => {
   const records = new Map();
   const waiting = new Map();
   const marks = new WeakMap();
+  let rev = 0;
   const size = 32;
   const cacheKey = 'office.projectMarks.v1';
   const ttl = 60_000;
@@ -151,7 +152,10 @@ const officeProjectMarks = (() => {
     if (!mark) return;
     paint(node, records.get(mark.projectId), mark.name);
     void get(mark.projectId).then((record) => {
-      if (marks.get(node) === mark) paint(node, record, mark.name);
+      if (marks.get(node) === mark) {
+        paint(node, record, mark.name);
+        rev++;
+      }
     });
   }
 
@@ -163,9 +167,10 @@ const officeProjectMarks = (() => {
     node.setAttribute('aria-hidden', 'true');
     marks.set(node, { projectId, name });
     refresh(node);
+    rev++;
   }
 
   setInterval(() => document.querySelectorAll('[data-project-mark]').forEach(refresh), ttl);
 
-  return { mount };
+  return { mount, revision: () => rev };
 })();

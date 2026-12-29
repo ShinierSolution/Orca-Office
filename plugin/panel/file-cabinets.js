@@ -113,6 +113,15 @@ const officeFileCabinets = (() => {
       x: scene.x / tile + access.x, y: scene.y / tile + access.y,
       label: names[index].label, path: names[index].path, deskId: desk.id,
     }));
+    record.entries = names.map((spec, index) => ({
+      index,
+      label: spec.label,
+      x: used[index].bounds.x,
+      y: used[index].bounds.y,
+      w: used[index].bounds.w,
+      h: used[index].bounds.h,
+      action: spec.action,
+    }));
     scene.cabinetBlocks = used.map(({ bounds }) => bounds);
     revision++;
     scene.cabinets.replaceChildren(...names.map((spec, index) => cabinet(spec, used[index])));
@@ -236,5 +245,15 @@ const officeFileCabinets = (() => {
     return [...rooms.values()].find((record) => record.scene.id === roomId)?.points?.map((point) => ({ ...point })) ?? [];
   }
 
-  return { mount, points, revision: () => revision };
+  function entriesFor(roomId) {
+    const record = [...rooms.values()].find((entry) => entry.scene.id === roomId);
+    return (record?.entries ?? []).map(({ index, label, x, y, w, h }) => ({ index, label, x, y, w, h }));
+  }
+
+  function openAt(roomId, index) {
+    const record = [...rooms.values()].find((entry) => entry.scene.id === roomId);
+    record?.entries?.[index]?.action?.();
+  }
+
+  return { mount, points, entriesFor, openAt, revision: () => revision };
 })();

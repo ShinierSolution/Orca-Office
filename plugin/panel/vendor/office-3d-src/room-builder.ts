@@ -531,7 +531,7 @@ export class RoomBuilder {
       const left = to3D(room.x + item.x, 0).x;
       const span: Span = [left - 0.1, left + to3D(item.w, 0).x + 0.1];
       if (isWallItem(item)) blocked.push(span);
-      else if (TALL_ITEMS.has(item.tipo) && to3D(0, room.y + item.y).z - rect.minZ < 1) covered.push(span);
+      else if ((TALL_ITEMS.has(item.tipo) || item.tipo.startsWith('counter') || item.tipo === 'coffee_machine' || item.tipo === 'microwave') && to3D(0, room.y + item.y).z - rect.minZ < 1.2) covered.push(span);
     }
 
     /** Reserva um lugar na parede: primeiro sem móvel alto na frente, depois onde couber. */

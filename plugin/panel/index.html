@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Shinier Office</title>
   <link rel="stylesheet" href="office.css">
+  <link rel="stylesheet" href="agent-detail.css">
   <script defer src="sprites.js"></script>
   <script defer src="hat-schema.js"></script>
   <script defer src="office-theme.js"></script>
@@ -36,6 +37,9 @@
   <script defer src="helper-geometry.js"></script>
   <script defer src="owl-sprite.js"></script>
   <script defer src="helpers-layer.js"></script>
+  <script defer src="view-mode.js"></script>
+  <script defer src="agent-detail.js"></script>
+  <script defer src="vendor/office-3d.js"></script>
   <script defer src="office.js"></script>
 </head>
 <body>
@@ -57,8 +61,12 @@
       <button type="button" id="boss-settings">Chefe</button>
       <button type="button" id="hat-settings">Chapéus</button>
       <button type="button" id="office-settings">Personalizar</button>
+      <div class="view-mode-switch" role="group" aria-label="Modo de visualização">
+        <button type="button" id="view-mode-2d" aria-pressed="true">2D</button>
+        <button type="button" id="view-mode-3d" aria-pressed="false">3D</button>
+      </div>
     </div>
-    <div id="viewport" tabindex="0" aria-label="Mapa do escritório. Use as setas para mover e mais ou menos para ajustar o zoom.">
+    <div id="viewport" tabindex="0" data-view-mode="2d" aria-label="Mapa do escritório. Use as setas para mover e mais ou menos para ajustar o zoom.">
       <div id="world">
         <div id="hallway"></div>
         <div id="exit"><span>Saída</span></div>
@@ -67,6 +75,12 @@
         <div id="actors"></div>
         <div id="computers"></div>
         <div id="owls"></div>
+      </div>
+      <div id="viewport-3d" hidden></div>
+      <div class="controls-3d" id="controls-3d" aria-label="Controles de rotação 3D" hidden>
+        <button type="button" id="rotate-left" aria-label="Girar câmera à esquerda" title="Girar à esquerda (45°)">⟲</button>
+        <button type="button" id="rotate-reset" aria-label="Restaurar ângulo padrão" title="Ângulo padrão">↺</button>
+        <button type="button" id="rotate-right" aria-label="Girar câmera à direita" title="Girar à direita (45°)">⟳</button>
       </div>
     </div>
     <div class="map-controls">

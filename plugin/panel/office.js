@@ -35,6 +35,13 @@ function hash(text) {
 }
 
 const viewport = document.querySelector('#viewport');
+const viewport3d = document.querySelector('#viewport-3d');
+const controls3d = document.querySelector('#controls-3d');
+const btn2d = document.querySelector('#view-mode-2d');
+const btn3d = document.querySelector('#view-mode-3d');
+const rotateLeft = document.querySelector('#rotate-left');
+const rotateRight = document.querySelector('#rotate-right');
+const rotateReset = document.querySelector('#rotate-reset');
 const world = document.querySelector('#world');
 const hallway = document.querySelector('#hallway');
 const exit = document.querySelector('#exit');
@@ -77,6 +84,335 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let chiefOrder = [];
 const chiefPlaces = new Map();
 const defaultChief = { shirt: '#a36b89', skin: '#eeba94', hair: '#695579' };
+let selectedAgentId = null;
+let followAgentId = null;
+let renderer3d = null;
+let webglUnavailable = false;
+let lastLayout3dKey = '';
+let lastTheme3dKey = '';
+
+function agentShirtColor(agent) {
+  if (!agent) return '#5782AD';
+  const swatches = globalThis.officeProjectRoom?.SWATCHES;
+  const h = globalThis.habblaudArt?.hash32;
+  if (swatches?.length && typeof h === 'function') {
+    return swatches[h(agent.identity ?? agent.id) % swatches.length].shirt;
+  }
+  return appearance(agent.identity ?? agent.id).shirt;
+}
+
+function is3D() {
+  return viewModeStore.get() === '3d' && Boolean(renderer3d) && !webglUnavailable;
+}
+
+function currentTheme3D() {
+  const branding = themeStore.get();
+  const mapColors = themeStore.getMapColors();
+  return {
+    mapBg: mapColors.mapBg || branding.mapBg || '#1c1827',
+    plaqueLogo: themeStore.logoFor('plaque'),
+    name: branding.name || 'Shinier Office',
+    reducedMotion: reducedMotion.matches,
+  };
+}
+
+function detailContextFor(agent) {
+  if (!agent) return null;
+  const desk = snapshot?.desks.find((d) => d.id === agent.deskId);
+  const room = desk ? snapshot?.rooms.find((r) => r.id === desk.roomId) : undefined;
+  return {
+    agent,
+    room: room ?? (desk?.roomId === officeLayout.SUPPORT ? { id: officeLayout.SUPPORT, name: 'Suporte' } : undefined),
+    desk,
+    displayName: nameStore.labelFor(agent),
+    color: agentShirtColor(agent),
+  };
+}
+
+function focusCameraOnAgent(agent, minScale = 1.45) {
+  if (!agent) return;
+  const item = characters.get(`agent:${agent.id}`);
+  if (!item || item.offsite) {
+    const dest = destinations.get(agent.deskId)?.scene;
+    if (dest) {
+      if (is3D()) renderer3d.centerOnRect2D(dest.x, dest.y, dest.canvas.width, dest.canvas.height);
+      else {
+        camera.saved = true;
+        camera.scale = Math.max(camera.scale, minScale);
+        camera.x = viewport.clientWidth / 2 - (dest.x + dest.canvas.width / 2) * camera.scale;
+        camera.y = viewport.clientHeight / 2 - (dest.y + dest.canvas.height / 2) * camera.scale;
+        setCamera();
+      }
+    }
+    return;
+  }
+  if (is3D()) {
+    renderer3d.focusPoint2D(item.x, item.y, minScale);
+  } else {
+    camera.saved = true;
+    camera.scale = Math.max(camera.scale, minScale);
+    camera.x = viewport.clientWidth / 2 - item.x * camera.scale;
+    camera.y = viewport.clientHeight / 2 - item.y * camera.scale;
+    setCamera();
+  }
+}
+
+function clearFollow() {
+  if (!followAgentId) return;
+  followAgentId = null;
+  detailPanel.setFollowing(false);
+}
+
+const detailPanel = officeAgentDetail.mount({
+  container: document.querySelector('main'),
+  onFollow(agent, following) {
+    followAgentId = following ? agent.id : null;
+    if (following) focusCameraOnAgent(agent, 1.35);
+  },
+  onFocusCamera(agent) {
+    clearFollow();
+    focusCameraOnAgent(agent, 1.5);
+  },
+  onOpenInOrca(agent) {
+    void focus(agent);
+  },
+  onRename(agent) {
+    officeApartments.openRenameDialog(agent);
+  },
+  onClose() {
+    selectedAgentId = null;
+    followAgentId = null;
+  },
+});
+
+function selectAgent(agent) {
+  if (!agent) return;
+  selectedAgentId = agent.id;
+  const ctx = detailContextFor(agent);
+  if (ctx) detailPanel.open(ctx);
+  void focus(agent);
+}
+
+function disable3D(reason) {
+  webglUnavailable = true;
+  if (btn3d) {
+    btn3d.disabled = true;
+    btn3d.title = 'WebGL indisponível neste ambiente';
+  }
+  if (renderer3d) {
+    try { renderer3d.dispose(); } catch { /* ignore */ }
+    renderer3d = null;
+  }
+  viewport.dataset.viewMode = '2d';
+  if (viewport3d) viewport3d.hidden = true;
+  if (controls3d) controls3d.hidden = true;
+  btn2d?.setAttribute('aria-pressed', 'true');
+  btn3d?.setAttribute('aria-pressed', 'false');
+  void viewModeStore.set('2d');
+  if (reason) feedback.textContent = `Modo 3D indisponível (${reason}). Voltando para o 2D.`;
+}
+
+function ensure3DRenderer() {
+  if (renderer3d) return renderer3d;
+  if (webglUnavailable || !viewport3d || typeof globalThis.office3D?.createOffice3D !== 'function') {
+    disable3D('WebGL indisponível');
+    return null;
+  }
+  if (!officeViewMode.detectWebGL(document) || !globalThis.office3D.isWebGLAvailable()) {
+    disable3D('WebGL2 indisponível');
+    return null;
+  }
+  try {
+    renderer3d = globalThis.office3D.createOffice3D(viewport3d, {
+      onAgentClick(agentId) {
+        const agent = snapshot?.agents.find((entry) => entry.id === agentId);
+        if (agent) selectAgent(agent);
+      },
+      onBotClick(botId) {
+        const bot = snapshot?.bots.find((entry) => entry.id === botId);
+        if (bot) void focusBot(bot);
+      },
+      onBotContextMenu(botId, clientX, clientY) {
+        const bot = snapshot?.bots.find((entry) => entry.id === botId);
+        if (bot) openBotMenu(bot, clientX, clientY);
+      },
+      onCabinetClick(roomId, cabinetIndex) {
+        officeFileCabinets.openAt(roomId, cabinetIndex);
+      },
+      onSupportRoomClick() {
+        supportMenu.open();
+      },
+      onComputerClick(stationId) {
+        const found = [...scenes.values()].flatMap((s) => s.stations ?? []).find((st) => st.id === stationId);
+        feedback.textContent = found ? `${found.name}: abas desta worktree (em breve)` : 'Abas desta worktree (em breve)';
+      },
+      onEmptyClick() {},
+      onHoverChange(tooltip, cursor) {
+        if (tooltip) viewport3d.title = tooltip;
+        else viewport3d.removeAttribute('title');
+        viewport3d.style.cursor = cursor || 'grab';
+      },
+      onFollowBroken() {
+        clearFollow();
+      },
+      onWebGLFallback(reason) {
+        disable3D(reason || 'contexto WebGL perdido');
+      },
+    });
+    lastLayout3dKey = '';
+    lastTheme3dKey = '';
+    return renderer3d;
+  } catch (err) {
+    disable3D(err instanceof Error ? err.message : 'erro ao iniciar WebGL');
+    return null;
+  }
+}
+
+function syncViewModeUI(mode) {
+  const in3d = mode === '3d' && !webglUnavailable;
+  btn2d?.setAttribute('aria-pressed', String(!in3d));
+  btn3d?.setAttribute('aria-pressed', String(in3d));
+  viewport.dataset.viewMode = in3d ? '3d' : '2d';
+  if (viewport3d) viewport3d.hidden = !in3d;
+  if (controls3d) controls3d.hidden = !in3d;
+}
+
+function applyViewMode(mode) {
+  if (mode === '3d') {
+    if (webglUnavailable) {
+      syncViewModeUI('2d');
+      return;
+    }
+    const centerX = (viewport.clientWidth / 2 - camera.x) / (camera.scale || 1);
+    const centerY = (viewport.clientHeight / 2 - camera.y) / (camera.scale || 1);
+    const scale = camera.scale || 1;
+    syncViewModeUI('3d');
+    const engine = ensure3DRenderer();
+    if (!engine) return;
+    engine.resize();
+    engine.setTheme(currentTheme3D());
+    if (snapshot && floorMap && mapBounds) {
+      sync3DLayoutIfNeeded(true);
+    }
+    engine.setCameraFrom2D({ centerX, centerY, scale });
+    engine.setActive(true);
+    lastTheme3dKey = `${themeStore.revision()}/${reducedMotion.matches}`;
+  } else {
+    if (renderer3d) {
+      const view = renderer3d.getCameraAs2D();
+      renderer3d.setActive(false);
+      if (Number.isFinite(view.centerX) && Number.isFinite(view.centerY) && view.scale > 0) {
+        camera.scale = agentGeometry.clampZoom(view.scale, overviewScale());
+        camera.x = viewport.clientWidth / 2 - view.centerX * camera.scale;
+        camera.y = viewport.clientHeight / 2 - view.centerY * camera.scale;
+        camera.saved = true;
+        setCamera();
+      }
+    }
+    syncViewModeUI('2d');
+  }
+}
+
+const viewModeStore = officeViewMode.createStore({
+  orcaStorage: window.orca?.storage,
+  localStorage: window.localStorage,
+  onChange: (mode) => applyViewMode(mode),
+});
+
+btn2d && (btn2d.onclick = () => { void viewModeStore.set('2d'); });
+btn3d && (btn3d.onclick = () => { void viewModeStore.set('3d'); });
+rotateLeft && (rotateLeft.onclick = () => { if (is3D()) renderer3d.rotateBy(-45); });
+rotateRight && (rotateRight.onclick = () => { if (is3D()) renderer3d.rotateBy(45); });
+rotateReset && (rotateReset.onclick = () => { if (is3D()) renderer3d.resetAngle(); });
+
+function buildLayout3DPayload() {
+  const theme = currentTheme3D();
+  const rooms = [...scenes.values()].map((scene) => {
+    const localDoors = (scene.doors ?? []).map((door) => {
+      const outer = officePath.portal(door, tile).outer;
+      return { side: door.side, x: outer.x - scene.x, y: outer.y - scene.y };
+    });
+    const isLinkedSupport = scene.kind === 'support' && Boolean(snapshot?.linkedProject);
+    const markCanvas = scene.kind === 'project'
+      ? scene.plaque
+      : isLinkedSupport ? scene.linkedMark : null;
+    const logoSrc = (scene.kind === 'chief' || (scene.kind === 'support' && !isLinkedSupport))
+      ? theme.plaqueLogo
+      : undefined;
+    const stations = (scene.stations ?? []).map((station) => ({
+      id: station.id,
+      worktreeId: station.worktreeId,
+      name: station.name,
+      x: station.x,
+      y: station.y,
+      dir: station.seat?.dir ?? 'up',
+      mode: computers.get(station.id)?.mode ?? 'off',
+    }));
+    return {
+      id: scene.id,
+      kind: scene.kind,
+      title: scene.heading.title || scene.heading.textContent || '',
+      x: scene.x,
+      y: scene.y,
+      w: scene.canvas.width,
+      h: scene.canvas.height,
+      seed: scene.projectPlan?.seed ?? hash(String(scene.id)),
+      doors: localDoors,
+      elements: scene.projectPlan?.elements ?? [],
+      stations,
+      cabinets: officeFileCabinets.entriesFor(scene.id),
+      sofaOccupied: Boolean(scene.sofaOccupied),
+      logoSrc,
+      markCanvas: markCanvas instanceof HTMLCanvasElement ? markCanvas : null,
+    };
+  });
+  return {
+    bounds: mapBounds,
+    corridors: floorMap.corridors,
+    exit: floorMap.exit,
+    rooms,
+    theme,
+  };
+}
+
+function sync3DLayoutIfNeeded(force = false) {
+  if (!renderer3d || !floorMap || !mapBounds) return;
+  const chiefScene = scenes.get(chiefId);
+  const key = [
+    floorKey,
+    furnitureRevision,
+    officeFileCabinets.revision(),
+    officeProjectMarks.revision(),
+    themeStore.revision(),
+    chiefScene?.sofaOccupied ? 1 : 0,
+    snapshot?.linkedProject?.id ?? '',
+  ].join('|');
+  if (force || key !== lastLayout3dKey) {
+    lastLayout3dKey = key;
+    renderer3d.syncLayout(buildLayout3DPayload());
+  }
+}
+
+function buildFrame3DPayload(time, elapsed) {
+  const actors = [];
+  for (const item of characters.values()) {
+    if (item.meta3d) actors.push(item.meta3d);
+  }
+  const helpersSnap = officeHelpers.snapshot();
+  const monitors = {};
+  for (const [id, comp] of computers) monitors[id] = comp.mode ?? 'off';
+  const chiefScene = scenes.get(chiefId);
+  return {
+    time,
+    elapsed,
+    actors,
+    interns: helpersSnap.interns,
+    owls: helpersSnap.owls,
+    monitors,
+    sofaOccupied: Boolean(chiefScene?.sofaOccupied),
+    followActorId: followAgentId ? `agent:${followAgentId}` : null,
+  };
+}
 
 function surface(id, title, left, y, width, height, kind) {
   let scene = scenes.get(id);
@@ -263,6 +599,10 @@ function refreshAgentLabels() {
       [id, { labelTop, labelShift, labelWidth, labelHidden }]));
   }
   custom?.refreshAgents();
+  if (selectedAgentId && snapshot) {
+    const selected = snapshot.agents.find((agent) => agent.id === selectedAgentId);
+    if (selected) detailPanel.update(detailContextFor(selected));
+  }
 }
 
 function update(next) {
@@ -432,6 +772,12 @@ function update(next) {
   status.textContent = next.warning ?? (unavailable?.length ? `Indisponível: ${unavailable.join(', ')}` : bridge ? 'Ao vivo' : 'Demonstração');
   empty.hidden = open.length > 0 || pending.length > 0 || Boolean(next.warning);
   custom.refreshAgents();
+  if (selectedAgentId) {
+    const selected = next.agents.find((agent) => agent.id === selectedAgentId);
+    if (selected) detailPanel.update(detailContextFor(selected));
+    else detailPanel.close();
+  }
+  if (is3D()) sync3DLayoutIfNeeded();
   if (!initialTour) {
     initialTour = true;
     setTimeout(() => void custom.firstVisit(), 2400);
@@ -486,7 +832,7 @@ function zoom(multiplier, x = viewport.clientWidth / 2, y = viewport.clientHeigh
 let suppressMapClick = false;
 viewport.addEventListener('dragstart', event => event.preventDefault());
 viewport.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || drag) return;
+  if (is3D() || event.button !== 0 || drag) return;
   suppressMapClick = false;
   if (event.target.closest('#minimap')) return;
   event.preventDefault();
@@ -496,11 +842,12 @@ viewport.addEventListener('pointerdown', (event) => {
   target.setPointerCapture(event.pointerId);
 });
 viewport.addEventListener('pointermove', (event) => {
-  if (drag?.id !== event.pointerId) return;
+  if (is3D() || drag?.id !== event.pointerId) return;
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (!suppressMapClick && Math.hypot(dx, dy) < 4) return;
   suppressMapClick = true;
+  clearFollow();
   viewport.classList.add('dragging');
   camera.x = drag.cameraX + dx;
   camera.y = drag.cameraY + dy;
@@ -521,16 +868,18 @@ viewport.addEventListener('click', event => {
   }
 }, true);
 viewport.addEventListener('wheel', (event) => {
+  if (is3D()) return;
   event.preventDefault();
   const bounds = viewport.getBoundingClientRect();
   zoom(event.deltaY > 0 ? 0.9 : 1.1, event.clientX - bounds.left, event.clientY - bounds.top);
 }, { passive: false });
 viewport.addEventListener('keydown', (event) => {
-  if (event.target !== viewport) return;
+  if (is3D() || event.target !== viewport) return;
   const offsets = { ArrowLeft: [36, 0], ArrowRight: [-36, 0], ArrowUp: [0, 36], ArrowDown: [0, -36] };
   if (event.key === '+' || event.key === '-') {
     zoom(event.key === '+' ? 1.25 : 0.8);
   } else if (offsets[event.key]) {
+    clearFollow();
     camera.saved = true;
     camera.x += offsets[event.key][0];
     camera.y += offsets[event.key][1];
@@ -539,18 +888,34 @@ viewport.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 
-document.querySelector('#center').onclick = () => { camera.saved = false; centerMap(); };
+document.querySelector('#center').onclick = () => {
+  clearFollow();
+  camera.saved = false;
+  if (is3D() && focusScene) {
+    renderer3d.resetAngle();
+    renderer3d.centerOnRect2D(focusScene.x, focusScene.y, focusScene.canvas.width, focusScene.canvas.height);
+  } else centerMap();
+};
 document.querySelector('#overview').onclick = () => {
   if (!mapBounds) return;
+  clearFollow();
   camera.saved = true;
+  if (is3D()) {
+    renderer3d.resetAngle();
+    renderer3d.fitOverview2D(mapBounds);
+    return;
+  }
   camera.scale = overviewScale();
   camera.x = viewport.clientWidth / 2 - (mapBounds.left + mapBounds.right) * camera.scale / 2;
   camera.y = viewport.clientHeight / 2 - (mapBounds.top + mapBounds.bottom) * camera.scale / 2;
   setCamera();
 };
-document.querySelector('#zoom-in').onclick = () => zoom(1.25);
-document.querySelector('#zoom-out').onclick = () => zoom(0.8);
-new ResizeObserver(() => { if (!camera.saved) centerMap(); }).observe(viewport);
+document.querySelector('#zoom-in').onclick = () => { if (is3D()) renderer3d.zoomBy(1.25); else zoom(1.25); };
+document.querySelector('#zoom-out').onclick = () => { if (is3D()) renderer3d.zoomBy(0.8); else zoom(0.8); };
+new ResizeObserver(() => {
+  if (is3D()) renderer3d.resize();
+  else if (!camera.saved) centerMap();
+}).observe(viewport);
 
 function mapProjection() {
   if (!mapBounds) return null;
@@ -560,10 +925,15 @@ function mapProjection() {
 
 minimap.onclick = (event) => {
   if (!mapBounds) return;
+  clearFollow();
   const box = minimap.getBoundingClientRect();
   const map = mapProjection();
   const x = ((event.clientX - box.left) * minimap.width / box.width - map.x) / map.scale;
   const y = ((event.clientY - box.top) * minimap.height / box.height - map.y) / map.scale;
+  if (is3D()) {
+    renderer3d.focusPoint2D(x, y);
+    return;
+  }
   camera.x = viewport.clientWidth / 2 - x * camera.scale;
   camera.y = viewport.clientHeight / 2 - y * camera.scale;
   camera.saved = true;
@@ -586,8 +956,18 @@ function drawMinimap() {
     mapCtx.fillRect(scene.x * map.scale + map.x, scene.y * map.scale + map.y, scene.canvas.width * map.scale, scene.canvas.height * map.scale);
   }
   mapCtx.strokeStyle = minimapStroke;
-  mapCtx.strokeRect(map.x - camera.x * map.scale / camera.scale, map.y - camera.y * map.scale / camera.scale,
-    viewport.clientWidth * map.scale / camera.scale, viewport.clientHeight * map.scale / camera.scale);
+  const visible3d = is3D() ? renderer3d.getVisibleBounds2D() : null;
+  if (visible3d) {
+    mapCtx.strokeRect(
+      map.x + visible3d.left * map.scale,
+      map.y + visible3d.top * map.scale,
+      (visible3d.right - visible3d.left) * map.scale,
+      (visible3d.bottom - visible3d.top) * map.scale,
+    );
+  } else {
+    mapCtx.strokeRect(map.x - camera.x * map.scale / camera.scale, map.y - camera.y * map.scale / camera.scale,
+      viewport.clientWidth * map.scale / camera.scale, viewport.clientHeight * map.scale / camera.scale);
+  }
 }
 
 const focus = officeCreateAgentFocus(
@@ -749,19 +1129,30 @@ function drawActors(time, seconds) {
       time, supportStaff);
   } else officeProjectArt.person(supportActor, 'Suporte', supportLook, null, 'stand',
     reducedMotion.matches ? 0 : time, supportStaff, { ...chiefGuest, seated: false });
+  supportActor.meta3d = {
+    id: 'support', rawId: 'support', kind: 'support',
+    x: supportActor.x, y: supportActor.y,
+    dir: supportActor.direction || supportSeat.dir || 'down',
+    pose: supportMoving ? 'walk' : 'stand', moving: supportMoving, seated: false, offsite: false,
+    label: 'Suporte', description: 'Suporte', look: supportLook, shirtColor: supportLook.shirt,
+  };
   keep.add(supportId);
   if (introLeg === 'visit' || introLeg === 'return') {
     if (supportMoving) {
-      camera.x = viewport.clientWidth / 2 - supportActor.x * camera.scale;
-      camera.y = viewport.clientHeight / 2 - supportActor.y * camera.scale;
-      setCamera();
+      if (is3D()) renderer3d.focusPoint2D(supportActor.x, supportActor.y);
+      else {
+        camera.x = viewport.clientWidth / 2 - supportActor.x * camera.scale;
+        camera.y = viewport.clientHeight / 2 - supportActor.y * camera.scale;
+        setCamera();
+      }
     } else if (introLeg === 'visit') {
       introLeg = 'arrived';
       finishTour?.();
       finishTour = undefined;
     } else {
       introLeg = undefined;
-      centerMap();
+      if (is3D() && focusScene) renderer3d.centerOnRect2D(focusScene.x, focusScene.y, focusScene.canvas.width, focusScene.canvas.height);
+      else centerMap();
       finishTour?.();
       finishTour = undefined;
     }
@@ -770,8 +1161,16 @@ function drawActors(time, seconds) {
   const chiefActor = actor(chiefId, false, chiefSeat);
   move(chiefActor, chiefSeat, seconds);
   const poseTime = reducedMotion.matches ? 0 : time;
-  officeProjectArt.person(chiefActor, 'Chefe', officeCustom.chiefPreview() ?? defaultChief, null, 'work', poseTime,
+  const chiefLook = officeCustom.chiefPreview() ?? defaultChief;
+  officeProjectArt.person(chiefActor, 'Chefe', chiefLook, null, 'work', poseTime,
     { id: 'chief' }, chiefSeat);
+  chiefActor.meta3d = {
+    id: 'chief', rawId: 'chief', kind: 'chief',
+    x: chiefActor.x, y: chiefActor.y,
+    dir: chiefSeat.dir || 'down',
+    pose: 'work', moving: false, seated: true, offsite: false,
+    label: 'Chefe', description: 'Chefe', look: chiefLook, shirtColor: chiefLook.shirt,
+  };
   keep.add(chiefId);
 
   let sofaOccupied = false;
@@ -808,7 +1207,7 @@ function drawActors(time, seconds) {
     keep.add(id);
     const item = actor(id, true, disposition.location === 'apartment' ? position : target);
     item.agent = resolvedAgent;
-    if (!item.node.onclick) item.node.onclick = () => { if (item.agent) void focus(item.agent); };
+    if (!item.node.onclick) item.node.onclick = () => { if (item.agent) selectAgent(item.agent); };
     // Mostra o nome fixo (ou o título com que o chat foi aberto, cortado com …); o nome do provedor só entra sem título.
     const display = displayTitle(agent);
     const description = agent.awaiting ? `Aguardando você: ${agent.awaiting.question}`
@@ -829,12 +1228,26 @@ function drawActors(time, seconds) {
     const atDesk = Boolean(station) && !moving && target === position;
     item.node.classList.toggle('at-desk', atDesk);
     item.node.classList.toggle('at-chief', Boolean(place) && !moving);
+    const resolvedHat = officeCustom.hatFor(agent);
+    const effectivePose = moving ? 'walk' : pose;
+    const effectiveDir = moving ? (item.direction || 'down') : (place?.dir || position?.dir || item.direction || 'down');
+    const seated = !moving && (atDesk || Boolean(place?.seated));
+    item.meta3d = {
+      id, rawId: agent.id, kind: 'agent',
+      x: item.x, y: item.y, dir: effectiveDir, pose: effectivePose,
+      moving, seated, offsite: Boolean(item.offsite),
+      label: display, description, look, shirtColor: agentShirtColor(agent),
+      provider: agent.provider, hat: resolvedHat ?? (agent.hat && agent.hat !== 'none' ? agent.hat : null),
+      state: agent.state, awaiting: Boolean(agent.awaiting || agent.state === 'waiting'),
+      prop: place?.prop, selected: selectedAgentId === agent.id,
+      labelHidden: Boolean(position?.labelHidden),
+    };
     if (item.offsite) sleepers.set(agent.id, { ...resolvedAgent, label, look });
     else if (place && !moving) {
-      officeProjectArt.person(item, display, look, officeCustom.hatFor(agent), pose, poseTime, agent, place);
+      officeProjectArt.person(item, display, look, resolvedHat, pose, poseTime, agent, place);
     } else if (moving || (desk?.scene.projectPlan && atDesk)) {
-      officeProjectArt.person(item, display, look, officeCustom.hatFor(agent), moving ? 'walk' : pose, time, agent, atDesk ? position : undefined);
-    } else drawPerson(item, display, look, officeCustom.hatFor(agent), moving ? 'walk' : pose, time, agent.provider);
+      officeProjectArt.person(item, display, look, resolvedHat, effectivePose, time, agent, atDesk ? position : undefined);
+    } else drawPerson(item, display, look, resolvedHat, effectivePose, time, agent.provider);
     if (station && !item.offsite && agent.helpers?.reliable) drawHelpers(agent, desk, index, station, look, time, seconds);
   }
   officeHelpers.end();
@@ -868,7 +1281,16 @@ function drawActors(time, seconds) {
     item.ctx.clearRect(0, 0, 36, 43);
     officeArt.bot(item.ctx, 18, 28, moving ? Math.floor(time / 135) % 2 : 0, bot.state, visual, visual.kind === 'image' ? botImage(visual.src) : undefined);
     item.label.textContent = bot.name;
-    item.node.title = `${bot.name}: clique para abrir o chat, botão direito para opções`;
+    const botDesc = `${bot.name}: clique para abrir o chat, botão direito para opções`;
+    item.node.title = botDesc;
+    item.meta3d = {
+      id, rawId: bot.id, kind: 'bot',
+      x: item.x, y: item.y, dir: item.direction || 'down',
+      pose: moving ? 'walk' : 'idle', moving, seated: false, offsite: false,
+      label: bot.name, description: botDesc,
+      look: { shirt: '#5782AD', skin: '#96C8FA', hair: '#344e68' }, shirtColor: '#5782AD',
+      state: bot.state, botVisual: visual,
+    };
   }
   officeApartments.draw(sleepers, time, focus, {
     agents: snapshot.agents,
@@ -903,6 +1325,7 @@ function drawHelpers(agent, desk, index, seat, look, time, seconds) {
   }
   officeHelpers.agent({
     agent, seat, center, time, seconds, zBase: mapBounds?.top ?? 0,
+    look, shirtColor: agentShirtColor(agent),
     target() {
       const p = scene.internPlaces(scene.internIndex++, { x: seat.x - scene.x, y: seat.y - scene.y });
       return { ...p, x: scene.x + p.x, y: scene.y + p.y };
@@ -1042,8 +1465,34 @@ function demo(step) {
         .map((description, i) => ({ id: `mon:${i}`, description })),
     } : id === 'claude' ? { reliable: true, subagents: [{ id: 'sub:a', description: 'Analisar dados' }],
       monitors: Array.from({ length: 7 }, (_, i) => ({ id: `mon:${i}`, description: `Comando ${i + 1}` })) } : undefined;
-    return { id, deskId, title, provider: id === 'claude-web' ? 'claude' : id, state, stateSince: Date.now() - (state === 'idle' ? sleepDelay : 0),
-      screen: screens[hatIndex], hat: exampleNames[hatIndex], skills: [exampleNames[hatIndex]], skillHash: String(hatIndex + 1).repeat(64),
+    const demoTools = ['Read', 'Edit', 'Bash', 'Grep', 'WebFetch'];
+    const demoTasks = [
+      'Implementar switch 2D/3D na toolbar',
+      'Revisar modelos procedurais na paleta Shinier',
+      'Validar testes do painel de detalhes',
+      'Otimizar métricas do pipeline de dados',
+      'Ajustar ferramentas e scripts de build',
+    ];
+    const now = Date.now();
+    const currentTool = state === 'working' ? demoTools[(step + index) % demoTools.length] : undefined;
+    const telemetry = {
+      currentTask: demoTasks[index % demoTasks.length],
+      toolCount: 4 + index * 3 + (step % 5),
+      errorCount: index === 2 ? 1 : 0,
+      ...(index === 2 ? { lastError: { tool: 'Bash', message: 'Timeout em verificação de rede local', ts: now - 42_000 } } : {}),
+      lastEventAt: now - (index * 4 + 2) * 1000,
+      recent: [
+        ...(currentTool ? [{ id: `ev-${index}-1`, ts: now - 2000, kind: 'tool', text: `Usando ${currentTool}`, level: 'info' }] : []),
+        { id: `ev-${index}-2`, ts: now - 14_000, kind: 'tool', text: `Usando ${demoTools[(index + 1) % demoTools.length]}`, level: 'info' },
+        ...(index === 2 ? [{ id: `ev-${index}-err`, ts: now - 42_000, kind: 'error', text: 'Erro em Bash: Timeout em verificação de rede local', level: 'error' }] : []),
+        { id: `ev-${index}-3`, ts: now - 58_000, kind: 'prompt', text: `Nova tarefa — ${demoTasks[index % demoTasks.length]}`, level: 'info' },
+        { id: `ev-${index}-4`, ts: now - 95_000, kind: 'state', text: 'Turno anterior concluído', level: 'success' },
+      ],
+    };
+    return { id, deskId, title, provider: id === 'claude-web' ? 'claude' : id, state, stateSince: now - (state === 'idle' ? sleepDelay : (18 + index * 11) * 1000),
+      screen: screens[hatIndex], tool: currentTool, hat: exampleNames[hatIndex], skills: [exampleNames[hatIndex]], skillHash: String(hatIndex + 1).repeat(64),
+      telemetry,
+      ...(state === 'waiting' ? { awaiting: { question: 'Aprova aplicar a paleta Shinier também nas cadeiras de espera?', at: now - 15_000 } } : {}),
       ...(helpers && state === 'working' ? { helpers } : {}) };
   });
   return { rev: step, at: Date.now(), focusedDeskId: 'web', rooms, desks, agents,
@@ -1061,11 +1510,41 @@ function frame(time) {
     }
   }
   if (snapshot && mapBounds) {
-    for (const scene of scenes.values()) drawScene(scene, time);
+    if (!is3D()) {
+      for (const scene of scenes.values()) drawScene(scene, time);
+    }
     drawActors(time, elapsed);
+    if (is3D()) {
+      const themeKey = `${themeStore.revision()}/${reducedMotion.matches}`;
+      if (themeKey !== lastTheme3dKey) {
+        lastTheme3dKey = themeKey;
+        renderer3d.setTheme(currentTheme3D());
+      }
+      sync3DLayoutIfNeeded();
+      renderer3d.syncFrame(buildFrame3DPayload(time, elapsed));
+    } else if (followAgentId) {
+      const followed = characters.get(`agent:${followAgentId}`);
+      if (followed && !followed.offsite) {
+        const targetX = viewport.clientWidth / 2 - followed.x * camera.scale;
+        const targetY = viewport.clientHeight / 2 - followed.y * camera.scale;
+        const factor = reducedMotion.matches ? 1 : Math.min(1, elapsed * 7);
+        camera.x += (targetX - camera.x) * factor;
+        camera.y += (targetY - camera.y) * factor;
+        camera.saved = true;
+        setCamera();
+      }
+    }
     drawMinimap();
   }
   requestAnimationFrame(frame);
+}
+
+if (!officeViewMode.detectWebGL(document) || !globalThis.office3D?.isWebGLAvailable?.()) {
+  disable3D();
+} else {
+  const initialMode = viewModeStore.initSync();
+  applyViewMode(initialMode);
+  void viewModeStore.syncFromOrca();
 }
 
 if (bridge) {

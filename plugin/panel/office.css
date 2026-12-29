@@ -42,7 +42,7 @@ body {
 .beds { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .beds canvas { width: 36px; height: 46px; max-width: 100%; background: var(--ui-bed-bg, #413151); border: 1px solid var(--ui-border-bed, #674e77); }
 .apartment-empty { color: var(--ui-text-muted, #bcb0ce); font-size: 11px; overflow-wrap: anywhere; }
-main { min-width: 0; height: 100%; overflow: auto; padding: clamp(8px, 2.2vw, 28px); }
+main { position: relative; min-width: 0; height: 100%; overflow-y: auto; overflow-x: hidden; padding: clamp(8px, 2.2vw, 28px); }
 header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .mark { display: grid; place-items: center; width: 34px; height: 34px; background: #b9a0ff; color: #211634; font-size: 23px; }
 h1 { font-size: clamp(17px, 3.5vw, 25px); margin: 0; letter-spacing: -.04em; }
@@ -95,6 +95,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, #viewport:focus
     repeating-linear-gradient(90deg, var(--map-grid, #242032) 0 1px, var(--map-bg, #1c1827) 1px 16px);
 }
 #viewport.dragging { cursor: grabbing; }
+#viewport[data-view-mode="3d"] #world { display: none; }
+#viewport-3d { position: absolute; inset: 0; }
+.office-3d-canvas { image-rendering: auto; }
 #world { position: absolute; transform-origin: top left; }
 #rooms section, #hallway, #exit, #actors, .agent { position: absolute; }
 #rooms section {

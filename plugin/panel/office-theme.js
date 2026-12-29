@@ -308,11 +308,17 @@ const officeTheme = (() => {
 
   function createStore({ orcaStorage, localStorage, doc = globalThis.document } = {}) {
     let current = { version: 1 };
-    let activeMapColors = deriveMapColors(undefined);
+    let activeMapColors = { ...deriveMapColors(undefined), mapBg: DEFAULTS.mapBg };
+    let rev = 0;
 
     function apply(branding) {
       const palette = applyToDocument(branding, doc);
-      activeMapColors = { minimapBg: palette.minimapBg, minimapStroke: palette.minimapStroke };
+      activeMapColors = {
+        minimapBg: palette.minimapBg,
+        minimapStroke: palette.minimapStroke,
+        mapBg: palette.vars['--map-bg'] || DEFAULTS.mapBg,
+      };
+      rev++;
       return palette;
     }
 
@@ -383,6 +389,10 @@ const officeTheme = (() => {
       return activeMapColors;
     }
 
+    function revision() {
+      return rev;
+    }
+
     return {
       initSync,
       syncFromOrca,
@@ -393,6 +403,7 @@ const officeTheme = (() => {
       reset,
       logoFor,
       getMapColors,
+      revision,
     };
   }
 
