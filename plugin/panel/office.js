@@ -41,7 +41,6 @@ const btn2d = document.querySelector('#view-mode-2d');
 const btn3d = document.querySelector('#view-mode-3d');
 const rotateLeft = document.querySelector('#rotate-left');
 const rotateRight = document.querySelector('#rotate-right');
-const rotateReset = document.querySelector('#rotate-reset');
 const tiltUp = document.querySelector('#tilt-up');
 const tiltDown = document.querySelector('#tilt-down');
 const world = document.querySelector('#world');
@@ -329,7 +328,6 @@ btn2d && (btn2d.onclick = () => { void viewModeStore.set('2d'); });
 btn3d && (btn3d.onclick = () => { void viewModeStore.set('3d'); });
 rotateLeft && (rotateLeft.onclick = () => { if (is3D()) renderer3d.rotateBy(-45); });
 rotateRight && (rotateRight.onclick = () => { if (is3D()) renderer3d.rotateBy(45); });
-rotateReset && (rotateReset.onclick = () => { if (is3D()) renderer3d.resetAngle(); });
 tiltUp && (tiltUp.onclick = () => { if (is3D()) renderer3d.tiltBy(12); });
 tiltDown && (tiltDown.onclick = () => { if (is3D()) renderer3d.tiltBy(-12); });
 
