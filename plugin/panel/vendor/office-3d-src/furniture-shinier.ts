@@ -55,15 +55,23 @@ export function receptionDesk(k: Kit, x: number, z: number, w: number, d: number
   k.pop();
 }
 
-export const cabinetHeight = 1.42;
+export const cabinetHeight = 1.38;
+export const cabinetWidth = 0.86;
+export const cabinetDepth = 0.92;
 export function filingCabinet(k: Kit, x: number, z: number, w: number, d: number) {
-  k.rbox('metal', p.darkBlue, w - 0.04, cabinetHeight, d - 0.08, 0.025, x, cabinetHeight / 2, z - 0.03);
+  // Armários ficam na coluna da parede Leste com gavetas viradas para Oeste (interior da sala)
+  // e folga clara entre unidades vizinhas (slot 2D tem 32×25 px com margem interna).
+  const cw = Math.min(cabinetWidth, w * 0.72);
+  const cd = Math.min(cabinetDepth, d * 0.64);
+  k.push(x, 0, z, -Math.PI / 2);
+  k.rbox('metal', p.darkBlue, cd, cabinetHeight, cw, 0.025, 0, cabinetHeight / 2, 0);
   for (let i = 0; i < 3; i++) {
-    const y = 0.25 + i * 0.46;
-    k.box('satin', p.lightBlue, w - 0.1, 0.415, 0.04, x, y, z + d / 2 - 0.06);
-    k.box('metal', p.yellow, w * 0.32, 0.055, 0.08, x, y + 0.05, z + d / 2 - 0.02);
-    k.box('matte', p.cream, w * 0.23, 0.08, 0.01, x, y - 0.08, z + d / 2 - 0.037);
+    const y = 0.24 + i * 0.44;
+    k.box('satin', p.lightBlue, cd - 0.09, 0.38, 0.04, 0, y, cw / 2 - 0.01);
+    k.box('metal', p.yellow, cd * 0.36, 0.05, 0.07, 0, y + 0.06, cw / 2 + 0.025);
+    k.box('matte', p.cream, cd * 0.28, 0.075, 0.012, 0, y - 0.07, cw / 2 + 0.014);
   }
+  k.pop();
 }
 export function printer(k: Kit, x: number, z: number, w: number, d: number) {
   k.box('satin', p.darkBlue, w * 0.8, 0.74, d * 0.7, x, 0.37, z);

@@ -133,11 +133,15 @@ export function buildRoomFurniture(kit: Kit, room: Room3DSpec, dynamicTargets: F
     kit.pop();
   });
   for (const c of room.cabinets) {
-    const { x, z } = to3D(room.x + c.x + c.w / 2, room.y + c.y + c.h / 2);
-    const w = c.w / TILE_PX,
-      d = c.h / TILE_PX,
-      h = own.cabinetHeight;
-    own.filingCabinet(kit, x, z, w, d);
-    dynamicTargets.cabinets.push({ roomId: room.id, index: c.index, label: c.label, x, y: h / 2, z, w, h, d });
+    const slotW = c.w / TILE_PX;
+    const slotD = c.h / TILE_PX;
+    const cw = Math.min(own.cabinetWidth, slotW * 0.72);
+    const cd = Math.min(own.cabinetDepth, slotD * 0.64);
+    const { x: slotCx, z } = to3D(room.x + c.x + c.w / 2, room.y + c.y + c.h / 2);
+    // Encosta na parede Leste mantendo respiro nítido entre gaveteiros empilhados em Z.
+    const x = slotCx + Math.max(0, (slotW - cw) / 2 - 0.12);
+    const h = own.cabinetHeight;
+    own.filingCabinet(kit, x, z, slotW, slotD);
+    dynamicTargets.cabinets.push({ roomId: room.id, index: c.index, label: c.label, x, y: h / 2, z, w: cw, h, d: cd });
   }
 }
