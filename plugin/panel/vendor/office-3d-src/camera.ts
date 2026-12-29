@@ -12,8 +12,8 @@ import type { CameraView2D } from './types';
 
 export const DEFAULT_YAW = 0.68;
 export const DEFAULT_PITCH = 0.6155;
-export const MIN_PITCH = 0.42;
-export const MAX_PITCH = 1.05;
+export const MIN_PITCH = 0.22;
+export const MAX_PITCH = 1.42;
 /** Distância em px a partir da qual um clique vira arraste. */
 export const DRAG_THRESHOLD = 4;
 
@@ -221,6 +221,11 @@ export class HybridCameraRig {
 
   rotateBy(deltaDeg: number): void {
     this.goal.yaw += THREE.MathUtils.degToRad(deltaDeg);
+    if (this.reducedMotion) this.update(0);
+  }
+
+  tiltBy(deltaDeg: number): void {
+    this.goal.pitch = clamp(this.goal.pitch + THREE.MathUtils.degToRad(deltaDeg), MIN_PITCH, MAX_PITCH);
     if (this.reducedMotion) this.update(0);
   }
 
@@ -467,6 +472,16 @@ export class HybridCameraRig {
 
   private readonly handleKey = (event: KeyboardEvent): void => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.shiftKey) {
+      if (event.key === 'ArrowUp') this.tiltBy(12);
+      else if (event.key === 'ArrowDown') this.tiltBy(-12);
+      else if (event.key === 'ArrowLeft') this.rotateBy(-22.5);
+      else if (event.key === 'ArrowRight') this.rotateBy(22.5);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const pans: Record<string, [number, number]> = {
       ArrowLeft: [PAN_KEY_PX, 0],
       ArrowRight: [-PAN_KEY_PX, 0],
@@ -475,6 +490,8 @@ export class HybridCameraRig {
     };
     const pan = pans[event.key];
     if (pan) this.panByPixels(pan[0], pan[1]);
+    else if (event.key === 'PageUp') this.tiltBy(12);
+    else if (event.key === 'PageDown') this.tiltBy(-12);
     else if (event.key === '+' || event.key === '=') this.zoomBy(1.25);
     else if (event.key === '-') this.zoomBy(0.8);
     else return;

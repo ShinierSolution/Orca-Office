@@ -42,6 +42,8 @@ const btn3d = document.querySelector('#view-mode-3d');
 const rotateLeft = document.querySelector('#rotate-left');
 const rotateRight = document.querySelector('#rotate-right');
 const rotateReset = document.querySelector('#rotate-reset');
+const tiltUp = document.querySelector('#tilt-up');
+const tiltDown = document.querySelector('#tilt-down');
 const world = document.querySelector('#world');
 const hallway = document.querySelector('#hallway');
 const exit = document.querySelector('#exit');
@@ -328,6 +330,8 @@ btn3d && (btn3d.onclick = () => { void viewModeStore.set('3d'); });
 rotateLeft && (rotateLeft.onclick = () => { if (is3D()) renderer3d.rotateBy(-45); });
 rotateRight && (rotateRight.onclick = () => { if (is3D()) renderer3d.rotateBy(45); });
 rotateReset && (rotateReset.onclick = () => { if (is3D()) renderer3d.resetAngle(); });
+tiltUp && (tiltUp.onclick = () => { if (is3D()) renderer3d.tiltBy(12); });
+tiltDown && (tiltDown.onclick = () => { if (is3D()) renderer3d.tiltBy(-12); });
 
 function buildLayout3DPayload() {
   const theme = currentTheme3D();
@@ -337,9 +341,15 @@ function buildLayout3DPayload() {
       return { side: door.side, x: outer.x - scene.x, y: outer.y - scene.y };
     });
     const isLinkedSupport = scene.kind === 'support' && Boolean(snapshot?.linkedProject);
-    const markCanvas = scene.kind === 'project'
+    const projectMarkId = scene.kind === 'project' ? scene.id : isLinkedSupport ? snapshot.linkedProject.id : null;
+    const projectMarkTitle = scene.kind === 'project'
+      ? (scene.heading.title || scene.heading.textContent || '')
+      : isLinkedSupport ? snapshot.linkedProject.name : '';
+    const hiResMark = projectMarkId ? officeProjectMarks.hiResFor?.(projectMarkId, projectMarkTitle) : null;
+    const markCanvas = hiResMark?.canvas ?? (scene.kind === 'project'
       ? scene.plaque
-      : isLinkedSupport ? scene.linkedMark : null;
+      : isLinkedSupport ? scene.linkedMark : null);
+    const markLogoSrc = hiResMark?.src;
     const logoSrc = (scene.kind === 'chief' || (scene.kind === 'support' && !isLinkedSupport))
       ? theme.plaqueLogo
       : undefined;
@@ -367,6 +377,7 @@ function buildLayout3DPayload() {
       cabinets: officeFileCabinets.entriesFor(scene.id),
       sofaOccupied: Boolean(scene.sofaOccupied),
       logoSrc,
+      markLogoSrc,
       markCanvas: markCanvas instanceof HTMLCanvasElement ? markCanvas : null,
     };
   });

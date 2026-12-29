@@ -38,7 +38,10 @@ export function buildRoomFurniture(kit: Kit, room: Room3DSpec, dynamicTargets: F
   let deskIndex = 0;
   room.elements.forEach((el, i) => {
     const { tipo, variante = '' } = el;
-    const { x, z: center } = to3D(room.x + el.x + el.w / 2, room.y + el.y + el.h / 2);
+    // Em pares W2/W3/W4/W6, a mesa sul tem h=2 no 2D para preencher o vão visual; ancorar pela borda sul
+    // mantém todas as mesas da fileira (inclusive a ímpar em W3) alinhadas em linha reta diante das cadeiras.
+    const localY = tipo === 'desk' ? el.y + el.h - TILE_PX / 2 : el.y + el.h / 2;
+    const { x, z: center } = to3D(room.x + el.x + el.w / 2, room.y + localY);
     const wall = el.parede || ['tv', 'clock', 'whiteboard', 'poster', 'shelf_wall'].includes(tipo);
     const z = wall ? north + 0.11 : center;
     const w = el.w / TILE_PX,
@@ -90,14 +93,23 @@ export function buildRoomFurniture(kit: Kit, room: Room3DSpec, dynamicTargets: F
           ref.counter(kit, tipo, variante);
           break;
         case 'plant_small':
-        case 'plant_tall':
+        case 'plant_tall': {
+          const tallVariants = [4, 0, 1, 2];
+          const smallVariants = [0, 2, 3, 5];
+          const pool = tipo === 'plant_tall' ? tallVariants : smallVariants;
+          const variant = variante === 'fern'
+            ? 2
+            : variante && Number.isInteger(+variante)
+              ? Math.abs(+variante) % 6
+              : pool[seed % pool.length];
           ref.plant(kit, {
             x: 0,
             z: 0,
             size: tipo === 'plant_small' ? 's' : 'l',
-            variant: variante === 'fern' ? 2 : variante && Number.isInteger(+variante) ? Math.abs(+variante) % 6 : seed % 6,
+            variant,
           });
           break;
+        }
         case 'arcade':
           ref.arcade(kit, 0, 0, seed);
           break;

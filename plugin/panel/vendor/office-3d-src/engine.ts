@@ -251,6 +251,10 @@ class Office3DEngine implements Office3DController {
     this.rig.rotateBy(deltaDeg);
   }
 
+  tiltBy(deltaDeg: number): void {
+    this.rig.tiltBy(deltaDeg);
+  }
+
   resetAngle(): void {
     this.rig.resetAngle();
   }

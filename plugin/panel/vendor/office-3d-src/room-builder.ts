@@ -548,30 +548,37 @@ export class RoomBuilder {
     };
 
     if (room.kind === 'chief' || room.kind === 'support') {
-      const src = room.markCanvas ? room.logoSrc : (room.logoSrc ?? theme.plaqueLogo);
+      const hasProjectMark = Boolean(room.markLogoSrc || (room.markCanvas?.width && room.markCanvas.height));
+      const src = hasProjectMark ? room.logoSrc : (room.logoSrc ?? theme.plaqueLogo);
       const slot = src ? reserve([2, 1.5, 1.1], rect.cx) : null;
       if (src && slot) this.addLogoPlaque(room, rect, src, slot.x, slot.w);
     }
-    if (room.markCanvas?.width && room.markCanvas.height) {
-      const slot = reserve([1.1, 0.8], rect.cx);
+    if (room.markLogoSrc) {
+      const slot = reserve([1.75, 1.4, 1.05], rect.cx);
+      if (slot) this.addLogoPlaque(room, rect, room.markLogoSrc, slot.x, slot.w);
+    } else if (room.markCanvas?.width && room.markCanvas.height) {
+      const slot = reserve([1.65, 1.35, 1.0], rect.cx);
       if (slot) this.addMarkPlaque(room.markCanvas, rect, slot.x, slot.w);
     }
     if (room.title) this.addTitlePlaque(room, rect, reserve);
   }
 
-  /** Moldura simples na face interna da parede Norte; devolve a função que a redimensiona. */
+  /** Moldura de quadro na face interna da parede Norte; devolve a função que a redimensiona. */
   private addFrame(x: number, y: number, rect: Rect3D, w: number, h: number): (w: number, h: number) => void {
-    const material = (color: string) => this.track(new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+    const material = (color: string) => this.track(new THREE.MeshStandardMaterial({ color, roughness: 0.55 }));
     const border = new THREE.Mesh(this.box, material(COLORS.baseboard));
+    const accent = new THREE.Mesh(this.box, material(SHINIER_PALETTE.gold));
     const board = new THREE.Mesh(this.box, material(SHINIER_PALETTE.background));
     border.position.set(x, y, rect.minZ + 0.025);
-    board.position.set(x, y, rect.minZ + 0.035);
+    accent.position.set(x, y, rect.minZ + 0.032);
+    board.position.set(x, y, rect.minZ + 0.04);
     const resize = (width: number, height: number) => {
-      border.scale.set(width + 0.16, height + 0.16, 0.05);
-      board.scale.set(width + 0.08, height + 0.08, 0.05);
+      border.scale.set(width + 0.22, height + 0.22, 0.055);
+      accent.scale.set(width + 0.14, height + 0.14, 0.055);
+      board.scale.set(width + 0.08, height + 0.08, 0.055);
     };
     resize(w, h);
-    this.northDecor.add(border, board);
+    this.northDecor.add(border, accent, board);
     return resize;
   }
 
@@ -588,8 +595,8 @@ export class RoomBuilder {
   /** Logo oficial sem distorção: a moldura se ajusta à proporção do arquivo, nunca o contrário. */
   private addLogoPlaque(room: Room3DSpec, rect: Rect3D, src: string, x: number, maxWidth: number): void {
     const maxHeight = 1.05;
-    const y = 1.82;
-    const z = rect.minZ + 0.066;
+    const y = 1.78;
+    const z = rect.minZ + 0.072;
     const fit = (rawAspect: number) => {
       const aspect = Number.isFinite(rawAspect) && rawAspect > 0 ? rawAspect : 1;
       const w = Math.min(maxWidth, maxHeight * aspect);
@@ -637,12 +644,14 @@ export class RoomBuilder {
     }
     const texture = this.track(new THREE.CanvasTexture(copy));
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.NearestFilter;
-    const aspect = copy.width / copy.height;
-    const w = aspect >= 1 ? size : size * aspect;
+    texture.magFilter = copy.width <= 48 ? THREE.NearestFilter : THREE.LinearFilter;
+    const rawAspect = copy.height > 0 ? copy.width / copy.height : 1;
+    const aspect = Number.isFinite(rawAspect) && rawAspect > 0 ? rawAspect : 1;
+    const maxHeight = 1.05;
+    const w = Math.min(size, maxHeight * aspect);
     const h = w / aspect;
-    this.addFrame(x, 1.82, rect, w, h);
-    this.addPicture(texture, x, 1.82, rect.minZ + 0.066, w, h);
+    this.addFrame(x, 1.78, rect, w, h);
+    this.addPicture(texture, x, 1.78, rect.minZ + 0.072, w, h);
   }
 
   private addTitlePlaque(

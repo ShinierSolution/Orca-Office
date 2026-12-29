@@ -63,18 +63,19 @@ const officeProjectMarks = (() => {
     return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
   }
 
-  async function renderLucide(result) {
+  async function renderLucide(result, dim = size) {
     const color = colorFor(result.badgeColor);
     const src = officeLucideIconSource(result.name, color);
     if (!src) return null;
     const image = await imageFrom(src);
     const tile = document.createElement('canvas');
-    tile.width = tile.height = size;
+    tile.width = tile.height = dim;
     const ctx = tile.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = dim > size;
     ctx.fillStyle = luminance(color) > 0.40 ? '#18324a' : '#F5F2EE';
-    ctx.fillRect(0, 0, size, size);
-    ctx.drawImage(image, 2, 2, 28, 28);
+    ctx.fillRect(0, 0, dim, dim);
+    const pad = Math.round(dim * 0.12);
+    ctx.drawImage(image, pad, pad, dim - pad * 2, dim - pad * 2);
     return tile;
   }
 
@@ -134,10 +135,13 @@ const officeProjectMarks = (() => {
         const result = bridge ? await bridge.request('office.projectIcon', { projectId }) : demoMark(projectId);
         const kind = result?.kind === 'lucide' ? 'lucide' : 'icon';
         const image = await (kind === 'lucide' ? renderLucide(result) : resize(result?.src)).catch(() => null);
+        const hiRes = kind === 'lucide' ? await renderLucide(result, 256).catch(() => null) : null;
+        const rawSrc = kind !== 'lucide' && typeof result?.src === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(result.src)
+          ? result.src : undefined;
         const next = { kind, at: Date.now(), displayName: result?.displayName, badgeColor: result?.badgeColor,
-          image, thumbnail: image?.toDataURL('image/png') };
+          image, hiRes, rawSrc, thumbnail: image?.toDataURL('image/png') };
         records.set(projectId, next);
-        save(projectId, { ...next, image: undefined });
+        save(projectId, { ...next, image: undefined, hiRes: undefined, rawSrc: undefined });
         return next;
       } catch {
         return records.get(projectId);
@@ -170,7 +174,31 @@ const officeProjectMarks = (() => {
     rev++;
   }
 
+  function hiResFor(projectId, fallback) {
+    const record = records.get(projectId);
+    if (record?.rawSrc) return { src: record.rawSrc, canvas: null };
+    if (record?.hiRes) return { src: undefined, canvas: record.hiRes };
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (record?.image) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(record.image, 0, 0, 256, 256);
+      return { src: undefined, canvas };
+    }
+    const color = colorFor(record?.badgeColor);
+    const lightness = luminance(color);
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = lightness > 0.179 ? '#15131f' : '#ffffff';
+    ctx.font = 'bold 156px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letter(record?.displayName || fallback), 128, 136);
+    return { src: undefined, canvas };
+  }
+
   setInterval(() => document.querySelectorAll('[data-project-mark]').forEach(refresh), ttl);
 
-  return { mount, revision: () => rev };
+  return { mount, hiResFor, revision: () => rev };
 })();

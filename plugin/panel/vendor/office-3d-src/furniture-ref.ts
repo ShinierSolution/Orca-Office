@@ -370,7 +370,8 @@ export function serverRack(kit: Kit): void {
   kit.cyl('satin', PALETTE.graphite, 0.15, 0.15, 0.02, r.x, r.h + 0.01, r.z, { seg: 12, cast: false });
 }
 const POT_COLORS = [PALETTE.terracotta, PALETTE.plasticWhite, PALETTE.mustard, PALETTE.graphite, PALETTE.sage, PALETTE.clay];
-const SIZE_SCALE = { s: 0.6, m: 0.85, l: 1.2 } as const;
+// Escala calibrada para salas com 1 tile = 1 m e personagens ~1,9 m (proporcional ao 2D).
+const SIZE_SCALE = { s: 1.15, m: 1.45, l: 1.85 } as const;
 
 export function plant(kit: Kit, p: PlantPlacement): void {
   const k = SIZE_SCALE[p.size];

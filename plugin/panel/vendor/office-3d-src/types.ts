@@ -75,6 +75,7 @@ export interface Room3DSpec {
   cabinets: Cabinet3DSpec[];
   sofaOccupied: boolean;
   logoSrc?: string;
+  markLogoSrc?: string;
   markCanvas?: HTMLCanvasElement | null;
 }
 
@@ -253,6 +254,7 @@ export interface Office3DController {
   focusPoint2D(x: number, y: number, minScale?: number): void;
   zoomBy(multiplier: number, clientX?: number, clientY?: number): void;
   rotateBy(deltaDeg: number): void;
+  tiltBy(deltaDeg: number): void;
   resetAngle(): void;
   resize(): void;
   dispose(): void;
