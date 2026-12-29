@@ -18,10 +18,15 @@ function group(k: Kit) {
 export function buildVoxelHat3D(desc: HatDescriptor3D): THREE.Object3D | null {
   const voxels = voxelizeHatDescriptor(desc);
   if (!voxels.length) return null;
+  let minY = Infinity;
+  for (const v of voxels) if (v.y < minY) minY = v.y;
   const k = new Kit({ detail: true, glow: 1 });
-  const unit = 0.04;
-  for (const v of voxels) k.box('matte', v.color, unit, unit, unit, v.x * unit, v.y * unit, 0.29 + v.z * unit);
-  return group(k);
+  const unit = 0.032;
+  for (const v of voxels) k.box('matte', v.color, unit, unit, unit, v.x * unit, (v.y - minY) * unit, v.z * unit);
+  const result = group(k);
+  // Posiciona o chapéu voxelizado sobre o topo da cabeça (HEAD_R = 0.26).
+  result.position.y = 0.24;
+  return result;
 }
 
 export function buildHat3D(hat: string | HatDescriptor3D | null | undefined): THREE.Object3D | null {

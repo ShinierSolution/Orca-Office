@@ -187,7 +187,9 @@ export function loadSafeLogoTexture(
     const texture = new THREE.Texture(image);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
-    onLoaded(texture, image.naturalWidth / image.naturalHeight);
+    const aspect = image.naturalHeight > 0 && Number.isFinite(image.naturalWidth / image.naturalHeight)
+      ? image.naturalWidth / image.naturalHeight : 1;
+    onLoaded(texture, aspect);
   };
   image.src = src;
   return () => {

@@ -35,6 +35,11 @@ const officeCustom = (() => {
     }).catch(() => {});
   }
 
+  function customHatFor(agent) {
+    if (agent.hat === 'none') return null;
+    return cached.get(agent.skillHash) ?? null;
+  }
+
   function hatFor(agent) {
     if (agent.hat === 'none') return null;
     if (!window.orca) return cached.get(agent.skillHash) ?? examples[agent.hat];
@@ -487,5 +492,5 @@ const officeCustom = (() => {
     };
   }
 
-  return { mount, paint, loadHat, hatFor, chiefPreview: () => chiefPreview };
+  return { mount, paint, loadHat, hatFor, customHatFor, chiefPreview: () => chiefPreview };
 })();

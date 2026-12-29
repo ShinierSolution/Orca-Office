@@ -548,7 +548,7 @@ export class RoomBuilder {
     };
 
     if (room.kind === 'chief' || room.kind === 'support') {
-      const src = room.logoSrc || theme.plaqueLogo;
+      const src = room.markCanvas ? room.logoSrc : (room.logoSrc ?? theme.plaqueLogo);
       const slot = src ? reserve([2, 1.5, 1.1], rect.cx) : null;
       if (src && slot) this.addLogoPlaque(room, rect, src, slot.x, slot.w);
     }
@@ -590,7 +590,8 @@ export class RoomBuilder {
     const maxHeight = 1.05;
     const y = 1.82;
     const z = rect.minZ + 0.066;
-    const fit = (aspect: number) => {
+    const fit = (rawAspect: number) => {
+      const aspect = Number.isFinite(rawAspect) && rawAspect > 0 ? rawAspect : 1;
       const w = Math.min(maxWidth, maxHeight * aspect);
       return { w, h: w / aspect };
     };
@@ -602,7 +603,7 @@ export class RoomBuilder {
         texture.dispose();
         return;
       }
-      const { w, h } = fit(aspect || 1);
+      const { w, h } = fit(aspect);
       resize(w, h);
       this.addPicture(this.track(texture), x, y, z, w, h);
       this.onAsyncChange();
@@ -612,7 +613,7 @@ export class RoomBuilder {
       const probe = new Image();
       probe.onload = () => {
         if (cancelled) return;
-        const { w, h } = fit(probe.naturalWidth / probe.naturalHeight || 1);
+        const { w, h } = fit(probe.naturalHeight > 0 ? probe.naturalWidth / probe.naturalHeight : 1);
         resize(w, h);
         this.plaques.push({ id: `logo:${room.id}`, src: fallbackSrc, alt: `Logo · ${room.title}`, x, y, z, w, h, visible: true });
         this.onAsyncChange();

@@ -85,6 +85,7 @@ let chiefOrder = [];
 const chiefPlaces = new Map();
 const defaultChief = { shirt: '#a36b89', skin: '#eeba94', hair: '#695579' };
 let selectedAgentId = null;
+let selectedAgentIdentity = null;
 let followAgentId = null;
 let renderer3d = null;
 let webglUnavailable = false;
@@ -167,7 +168,8 @@ const detailPanel = officeAgentDetail.mount({
   container: document.querySelector('main'),
   onFollow(agent, following) {
     followAgentId = following ? agent.id : null;
-    if (following) focusCameraOnAgent(agent, 1.35);
+    // No 3D o loop syncFrame segue followActorId suavemente sem disparar breakFollow().
+    if (following && !is3D()) focusCameraOnAgent(agent, 1.35);
   },
   onFocusCamera(agent) {
     clearFollow();
@@ -181,6 +183,7 @@ const detailPanel = officeAgentDetail.mount({
   },
   onClose() {
     selectedAgentId = null;
+    selectedAgentIdentity = null;
     followAgentId = null;
   },
 });
@@ -188,6 +191,7 @@ const detailPanel = officeAgentDetail.mount({
 function selectAgent(agent) {
   if (!agent) return;
   selectedAgentId = agent.id;
+  selectedAgentIdentity = agent.identity ?? null;
   const ctx = detailContextFor(agent);
   if (ctx) detailPanel.open(ctx);
   void focus(agent);
@@ -293,8 +297,8 @@ function applyViewMode(mode) {
     engine.setTheme(currentTheme3D());
     if (snapshot && floorMap && mapBounds) {
       sync3DLayoutIfNeeded(true);
+      engine.setCameraFrom2D({ centerX, centerY, scale });
     }
-    engine.setCameraFrom2D({ centerX, centerY, scale });
     engine.setActive(true);
     lastTheme3dKey = `${themeStore.revision()}/${reducedMotion.matches}`;
   } else {
@@ -377,14 +381,12 @@ function buildLayout3DPayload() {
 
 function sync3DLayoutIfNeeded(force = false) {
   if (!renderer3d || !floorMap || !mapBounds) return;
-  const chiefScene = scenes.get(chiefId);
   const key = [
     floorKey,
     furnitureRevision,
     officeFileCabinets.revision(),
     officeProjectMarks.revision(),
     themeStore.revision(),
-    chiefScene?.sofaOccupied ? 1 : 0,
     snapshot?.linkedProject?.id ?? '',
   ].join('|');
   if (force || key !== lastLayout3dKey) {
@@ -773,9 +775,13 @@ function update(next) {
   empty.hidden = open.length > 0 || pending.length > 0 || Boolean(next.warning);
   custom.refreshAgents();
   if (selectedAgentId) {
-    const selected = next.agents.find((agent) => agent.id === selectedAgentId);
-    if (selected) detailPanel.update(detailContextFor(selected));
-    else detailPanel.close();
+    const selected = next.agents.find((agent) =>
+      agent.id === selectedAgentId || (selectedAgentIdentity && agent.identity === selectedAgentIdentity));
+    if (selected) {
+      selectedAgentId = selected.id;
+      selectedAgentIdentity = selected.identity ?? selectedAgentIdentity;
+      detailPanel.update(detailContextFor(selected));
+    } else detailPanel.close();
   }
   if (is3D()) sync3DLayoutIfNeeded();
   if (!initialTour) {
@@ -818,6 +824,10 @@ function centerMap() {
   camera.x = viewport.clientWidth / 2 - (x + canvas.width / 2) * camera.scale;
   camera.y = viewport.clientHeight / 2 - (y + canvas.height / 2 + 20) * camera.scale;
   setCamera();
+  if (is3D()) {
+    renderer3d.resetAngle();
+    renderer3d.centerOnRect2D(x, y, canvas.width, canvas.height);
+  }
 }
 
 function zoom(multiplier, x = viewport.clientWidth / 2, y = viewport.clientHeight / 2) {
@@ -1229,6 +1239,8 @@ function drawActors(time, seconds) {
     item.node.classList.toggle('at-desk', atDesk);
     item.node.classList.toggle('at-chief', Boolean(place) && !moving);
     const resolvedHat = officeCustom.hatFor(agent);
+    const customHat3d = officeCustom.customHatFor?.(agent);
+    const hat3d = customHat3d ?? (exampleNames.includes(agent.hat) ? agent.hat : resolvedHat ?? (agent.hat && agent.hat !== 'none' ? agent.hat : null));
     const effectivePose = moving ? 'walk' : pose;
     const effectiveDir = moving ? (item.direction || 'down') : (place?.dir || position?.dir || item.direction || 'down');
     const seated = !moving && (atDesk || Boolean(place?.seated));
@@ -1237,7 +1249,7 @@ function drawActors(time, seconds) {
       x: item.x, y: item.y, dir: effectiveDir, pose: effectivePose,
       moving, seated, offsite: Boolean(item.offsite),
       label: display, description, look, shirtColor: agentShirtColor(agent),
-      provider: agent.provider, hat: resolvedHat ?? (agent.hat && agent.hat !== 'none' ? agent.hat : null),
+      provider: agent.provider, hat: hat3d,
       state: agent.state, awaiting: Boolean(agent.awaiting || agent.state === 'waiting'),
       prop: place?.prop, selected: selectedAgentId === agent.id,
       labelHidden: Boolean(position?.labelHidden),
@@ -1543,7 +1555,7 @@ if (!officeViewMode.detectWebGL(document) || !globalThis.office3D?.isWebGLAvaila
   disable3D();
 } else {
   const initialMode = viewModeStore.initSync();
-  applyViewMode(initialMode);
+  if (initialMode === '2d') syncViewModeUI('2d');
   void viewModeStore.syncFromOrca();
 }
 
