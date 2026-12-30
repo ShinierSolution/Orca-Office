@@ -6,6 +6,8 @@ Painel local do Orca que mostra projetos como salas, worktrees como mesas e agen
 
 ![Visão geral do escritório](docs/screens/readme-visao-geral-mock.png)
 
+![Modo 3D com troca instantânea 2D | 3D](docs/screens/readme-modo-3d-mock.png)
+
 ## O que já funciona
 
 ### Escritório
@@ -13,6 +15,8 @@ Painel local do Orca que mostra projetos como salas, worktrees como mesas e agen
 - **Cenários montados por módulos**, com a arte do Habblaud recolorida na marca Shinier: ilhas de mesas, estações em pares, copa, plantas, bancos e tapetes. A decoração é sempre a mesma para a mesma sala e respeita regras de bom senso: nada encavalado, nada cobrindo portas, no máximo uma planta por ilha.
 - **Arquivos na parede direita:** cada pasta do projeto vira um arquivo de gavetas. Clicar abre a pasta e os arquivos no Orca; "Mais…" só aparece quando não cabem todos.
 - **Navegação:** arrastar move a visão (sem selecionar texto sem querer), zoom com os botões ou a roda do mouse, "Centralizar", "Visão geral" e minimapa no canto.
+- **Modo 3D com troca instantânea (`2D | 3D`):** alterna em tempo real entre o mapa 2D em pixel art e a cena 3D procedural em Three.js com a identidade visual da Shinier (móveis e decoração adaptados de Agent Office 3D + sinuca, robôs, corujas, estagiários, chapéus, quadros de logo HD e gaveteiros remodelados em 3D). Inclui órbita 360° (`⟲` `⟳`), inclinação vertical (`↑` `↓`), recorte automático de paredes frontais e fallback automático para 2D sem WebGL.
+- **Janela flutuante e tela cheia (`⛶`):** clicar em `⛶` no painel do Orca abre o escritório ao vivo em uma janela flutuante limpa (modo app do navegador, sem barra de abas/URL, arrastável para outro monitor); dentro da janela flutuante, o mesmo botão `⛶` (ou `F11`) alterna tela cheia real, mantendo todos os cliques e focos sincronizados com o Orca.
 
 ![Sala de projeto com agentes e corujas](docs/screens/readme-sala-projeto-mock.png)
 
@@ -23,7 +27,11 @@ Painel local do Orca que mostra projetos como salas, worktrees como mesas e agen
 - **Estagiários:** cada subagente aberto pelo agente aparece como um mini-personagem com a mesma camiseta, sem limite visual. Ocupa um assento livre com tablet, usa um livro na estante ou uma folha na impressora. Sem vaga, fica em pé com tablet perto da mesa do agente. Some quando termina.
 - **Corujas:** cada comando em segundo plano aparece como uma coruja voando em volta da mesa. Ela some quando o comando termina.
 - **Bots viram robôs:** cada bot criado no Orca aparece como um robô com o ícone dele no visor, sem sala, mesa nem cama própria. Ele fica na sala do projeto vinculado (ou na Sala do Chefe, se o bot for geral) e passeia só dentro dela, parando ao lado das cadeiras sem pisar em mesas ou móveis. Clique no robô para abrir o chat do bot; com o botão direito você abre o chat, troca ou restaura o ícone (imagem PNG, JPEG ou WebP de até 128 KiB) e escolhe a sala (ou volta para "Automático").
-- **Clicar** num personagem ou estação foca o terminal ou abre a worktree no Orca.
+- **Clicar** num personagem ou estação foca o terminal ou abre a worktree no Orca e abre o **Painel de Detalhes do Agente** (em 2D e 3D) com estado e duração ao vivo, tarefa/prompt atual, ferramenta em uso, contagem de chamadas (`tool calls`) e erros, estagiários e corujas ativos, linha do tempo recente e botões **Seguir com a câmera**, **Focar**, **Abrir no Orca** e **Renomear**.
+
+![Robô 3D em detalhe na Sala do Chefe](docs/screens/readme-robo-3d-zoom.png)
+
+![Painel de detalhes do agente no modo 3D](docs/screens/readme-painel-detalhes-mock.png)
 
 ![Estações de trabalho de uma sala grande](docs/screens/readme-estacoes-mock.png)
 
@@ -53,6 +61,14 @@ Planta fixa com o Chefe no centro. Quem está aguardando você ocupa os lugares 
 ## Requisitos
 - Orca >= 1.4.309 (Host API 1.10, `manifestVersion: 2`).
 - `git` e a CLI `orca` no PATH. Para clonar o repositório privado, `gh auth login` ou chave SSH.
+- **Para apenas usar o plugin:** nenhuma dependência `npm` adicional é necessária — o bundle 3D (`plugin/panel/vendor/office-3d.js`) já vai pré-compilado offline no repositório.
+- **Para janela flutuante limpa (`⛶`):** opcionalmente um navegador Chromium (Chrome, Chromium, Brave, Edge, Vivaldi ou Opera) instalado para abrir sem barra de abas/URL; sem eles, abre no navegador padrão do sistema.
+- **Para desenvolver ou editar o motor 3D (`plugin/panel/vendor/office-3d-src/`):** Node.js >= 22 e as dependências isoladas em `tools/office-3d/` (`three`, `esbuild`, `typescript`, `@types/three`, fora da pasta `plugin/`):
+
+```bash
+npm --prefix tools/office-3d ci
+bash scripts/build-3d.sh
+```
 
 ## Passo a passo
 1. Crie uma pasta vazia, por exemplo `~/orca/shinier-office-instalador`.
@@ -72,7 +88,7 @@ Planta fixa com o Chefe no centro. Quem está aguardando você ocupa os lugares 
 | `storage:own` | Guardar posições, pedidos e descritores de chapéus e as prévias locais do Chefe. |
 
 ## Privacidade
-Nada sai da sua máquina: o plugin não envia dados a servidores. As fotos do Chefe ficam só no armazenamento local do plugin (`storage:own`) e a geração é simulada.
+Nada sai da sua máquina: o plugin não envia dados a servidores externos. As fotos do Chefe ficam só no armazenamento local do plugin (`storage:own`) e a geração é simulada. Quando você clica em `⛶` para destacar a janela, o worker sobe sob demanda um servidor HTTP/SSE vinculado exclusivamente a `127.0.0.1` (somente loopback local), protegido por token aleatório da sessão e checagem de origem/cabeçalho anti-CSRF, encerrado automaticamente quando o plugin desativa.
 
 ## Limites conhecidos
 - Projetos com apenas abas de arquivo, diff ou navegador podem ficar ausentes. A Host API expõe terminais e agentes para esta detecção.
@@ -98,7 +114,7 @@ MIT (`LICENSE`, © 2026 Shinier Soluções Empresariais Tecnológicas LTDA), com
 ```
 Orca-Office/                 ← pasta-mãe (projeto no Orca)
   Orca-Office-Github/        ← este repositório (plugin, docs, scripts)
-  referencias/               ← repositórios clonados só para leitura (Habblaud etc.; fora do Git)
+  referencias/               ← repositórios clonados só para leitura (Habblaud, agent-office-3d etc.; fora do Git)
 ```
 
 Nenhum caminho absoluto fica no código do plugin. Os scripts de desenvolvimento resolvem as referências por `scripts/paths.mjs`: variável `ORCA_OFFICE_REFS`, depois `orca-office.config.json` (relativo à raiz do repositório), depois `../referencias`. Para conferir: `node scripts/paths.mjs`.

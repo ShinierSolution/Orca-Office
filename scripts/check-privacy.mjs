@@ -15,25 +15,34 @@ const patterns = [
   ['e-mail', /\b[\w.+-]+@(?!example\.|noreply\.)[\w-]+\.[a-z]{2,}\b/i],
   ['id de sessão/projeto do Orca', /\b(?:repo:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i],
   ['imagem embutida (data URI)', /data:image\/[a-z]+;base64,[A-Za-z0-9+/=]{200,}/i],
-  ['token/segredo', /\b(?:ghp_|github_pat_|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})/],
+  ['token/segredo', /\b(?:ghp_|github_pat_|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-|AIza[0-9A-Za-z_-]{35})|-----BEGIN [A-Z ]+ PRIVATE KEY-----/],
+  ['IP de rede local', /\b(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/],
 ]
 
-// Nomes reais dos seus projetos no Orca (lidos na hora; nada é gravado).
+// Nomes reais dos seus projetos e bots no Orca (lidos na hora; nada é gravado).
 const names = []
-try {
-  const out = JSON.parse(execFileSync('orca', ['project', 'list', '--json'], { encoding: 'utf8', timeout: 8000 }))
-  const rows = out.result?.projects ?? out.result ?? []
-  for (const row of rows) for (const key of ['displayName', 'name']) {
-    const value = String(row?.[key] ?? '').trim()
-    if (value.length >= 4 && !/^(suporte|shinier|plugin|site|main|master)$/i.test(value)) names.push(value)
-  }
-} catch { /* sem Orca disponível: só as verificações por padrão */ }
+const orcaBin = process.env.ORCA_CLI_COMMAND || 'orca'
+for (const args of [['project', 'list', '--json'], ['bot', 'list', '--json']]) {
+  try {
+    const out = JSON.parse(execFileSync(orcaBin, args, { encoding: 'utf8', timeout: 8000 }))
+    const rows = out.result?.projects ?? out.result?.bots ?? out.result ?? []
+    for (const row of rows) for (const key of ['displayName', 'name']) {
+      const value = String(row?.[key] ?? '').trim()
+      if (value.length >= 4 && !/^(suporte|shinier|plugin|site|main|master|sistema|comercial|blog|linkedin|instagram|youtube|orca-office)$/i.test(value)) names.push(value)
+    }
+  } catch { /* sem Orca disponível: só as verificações por padrão */ }
+}
 
 const binary = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.woff', '.woff2'])
+const skipVendor = new Set([
+  'plugin/panel/vendor/habblaud.js',
+  'plugin/panel/vendor/lucide-icons.js',
+  'plugin/panel/vendor/office-3d.js',
+])
 const hits = []
 for (const file of files) {
   if (binary.has(extname(file).toLowerCase())) continue
-  if (file.startsWith('plugin/panel/vendor/') || file === 'scripts/check-privacy.mjs') continue
+  if (file.startsWith('plugin/panel/vendor/habblaud-art/') || skipVendor.has(file) || file === 'scripts/check-privacy.mjs') continue
   let text
   try { if (statSync(`${root}/${file}`).size > 3_000_000) continue; text = readFileSync(`${root}/${file}`, 'utf8') } catch { continue }
   for (const [label, regex] of patterns) {
