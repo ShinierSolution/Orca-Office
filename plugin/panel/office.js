@@ -39,7 +39,6 @@ const viewport3d = document.querySelector('#viewport-3d');
 const controls3d = document.querySelector('#controls-3d');
 const btn2d = document.querySelector('#view-mode-2d');
 const btn3d = document.querySelector('#view-mode-3d');
-const popoutBtn = document.querySelector('#popout');
 const fullscreenBtn = document.querySelector('#fullscreen');
 const rotateLeft = document.querySelector('#rotate-left');
 const rotateRight = document.querySelector('#rotate-right');
@@ -336,13 +335,15 @@ tiltDown && (tiltDown.onclick = () => { if (is3D()) renderer3d.tiltBy(-12); });
 const isPopoutWindow = Boolean(window.orca?.popout);
 if (isPopoutWindow) {
   document.body.dataset.popout = 'true';
+  if (fullscreenBtn) {
+    fullscreenBtn.title = 'Alternar tela cheia';
+    fullscreenBtn.setAttribute('aria-label', 'Tela cheia');
+  }
   window.addEventListener('office-popout-connection', (event) => {
     const online = Boolean(event?.detail?.online);
     if (!online) status.textContent = 'Reconectando…';
     else if (snapshot) status.textContent = 'Ao vivo';
   });
-} else if (bridge && popoutBtn) {
-  popoutBtn.hidden = false;
 }
 
 async function openPopoutWindow(options = {}) {
@@ -357,9 +358,7 @@ async function openPopoutWindow(options = {}) {
       return false;
     }
     if (result.launched) {
-      feedback.textContent = options.maximize
-        ? 'Escritório aberto em janela flutuante maximizada. Clique em ⛶ ou aperte F11 para tela cheia.'
-        : 'Escritório aberto em janela flutuante.';
+      feedback.textContent = 'Escritório aberto em janela flutuante. Clique em ⛶ ou aperte F11 nela para tela cheia.';
       return true;
     }
     if (window.orca?.shell?.openExternal) {
@@ -382,15 +381,20 @@ function syncFullscreenUI() {
   document.body.dataset.fullscreen = active ? 'true' : 'false';
   if (fullscreenBtn) {
     fullscreenBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    fullscreenBtn.title = active ? 'Sair da tela cheia (Esc)' : 'Alternar tela cheia';
+    fullscreenBtn.title = active
+      ? 'Sair da tela cheia (Esc)'
+      : (bridge && !isPopoutWindow ? 'Abrir em janela flutuante / tela cheia' : 'Alternar tela cheia');
   }
   if (is3D()) renderer3d.resize();
   else if (!camera.saved) centerMap();
 }
 
 document.addEventListener('fullscreenchange', syncFullscreenUI);
-popoutBtn && (popoutBtn.onclick = () => { void openPopoutWindow({ maximize: false }); });
 fullscreenBtn && (fullscreenBtn.onclick = async () => {
+  if (bridge && !isPopoutWindow) {
+    await openPopoutWindow({ maximize: true });
+    return;
+  }
   if (document.fullscreenElement) {
     try { await document.exitFullscreen(); } catch { /* ignora */ }
     return;
@@ -399,12 +403,8 @@ fullscreenBtn && (fullscreenBtn.onclick = async () => {
   if (canFullscreen) {
     try {
       await document.documentElement.requestFullscreen();
-      return;
-    } catch { /* cai para janela flutuante quando o iframe bloquear fullscreen */ }
-  }
-  if (bridge && !isPopoutWindow) {
-    await openPopoutWindow({ maximize: true });
-    return;
+      if (document.fullscreenElement) return;
+    } catch { /* cai para dica de F11 */ }
   }
   feedback.textContent = 'Use F11 no navegador para alternar a tela cheia.';
 });

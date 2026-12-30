@@ -21,7 +21,7 @@ declare module 'orca' {
       output: { ok: boolean; key?: string; customName?: string }
     }
     'office.popout': {
-      input: { maximize?: boolean } | undefined
+      input: { maximize?: boolean; launch?: boolean } | undefined
       output: { ok: boolean; url?: string; launched?: boolean; error?: string }
     }
   }

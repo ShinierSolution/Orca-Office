@@ -83,7 +83,7 @@ export interface PopoutServerOptions {
 }
 
 export interface PopoutServer {
-  open(options?: { maximize?: boolean }): Promise<PopoutOpenResult>
+  open(options?: { maximize?: boolean; launch?: boolean }): Promise<PopoutOpenResult>
   broadcast(event: string, payload: unknown): void
   close(): Promise<void>
 }
@@ -91,12 +91,20 @@ export interface PopoutServer {
 export function resolvePanelDir(candidates?: string[]): string | null {
   const defaults = (() => {
     const dirs: string[] = []
+    const pushFrom = (base: string) => {
+      dirs.push(resolve(base, '../panel'), resolve(base, 'panel'), resolve(base, '../../panel'))
+    }
     try {
-      const here = dirname(fileURLToPath(import.meta.url))
-      dirs.push(resolve(here, '../panel'), resolve(here, 'panel'), resolve(here, '../../panel'))
-    } catch { /* fallback to cwd */ }
+      pushFrom(dirname(fileURLToPath(import.meta.url)))
+    } catch { /* fallback */ }
+    try {
+      if (typeof __dirname === 'string' && __dirname) pushFrom(__dirname)
+    } catch { /* fallback */ }
+    if (process.argv[1]) {
+      try { pushFrom(dirname(resolve(process.argv[1]))) } catch { /* fallback */ }
+    }
     dirs.push(resolve(process.cwd(), 'panel'), resolve(process.cwd(), 'plugin/panel'))
-    return dirs
+    return [...new Set(dirs)]
   })()
   for (const dir of candidates ?? defaults) {
     if (existsSync(join(dir, 'index.html'))) return dir
@@ -448,6 +456,7 @@ export function createPopoutServer(options: PopoutServerOptions): PopoutServer {
       if (!options.panelDir) return { ok: false, error: 'panel_unavailable' }
       try {
         const url = await ensureStarted()
+        if (openOptions.launch === false) return { ok: true, url, launched: false }
         const launch = options.launch ?? launchAppWindow
         const launched = launch(url, { maximize: Boolean(openOptions.maximize) })
         return { ok: true, url, launched }

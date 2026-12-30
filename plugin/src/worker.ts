@@ -629,7 +629,14 @@ export function activateOffice(
     },
   })
 
-  orca.panels.handle('office.popout', (input) => popout.open({ maximize: input?.maximize === true }))
+  orca.panels.handle('office.popout', async (input) => {
+    const result = await popout.open({
+      maximize: input?.maximize === true,
+      launch: input?.launch !== false,
+    })
+    if (!result.ok) orca.log(`Falha ao destacar janela: ${result.error ?? 'desconhecido'}`)
+    return result
+  })
   handleRpc('office.snapshot', () => refresh())
   handleRpc('office.debug', (input) => probe.read(input?.clear === true))
   handleRpc('office.debug.enable', (input) => probe.enable(input?.on))
